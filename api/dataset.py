@@ -31,7 +31,10 @@ class handler(Base):
 
     def post(self):
         if not self.token_ok('REFRESH_TOKEN'):
-            return self.send(401, {'error': 'refresh token needed'})
+            import os
+            why = 'REFRESH_TOKEN is not set on the server' if not (os.environ.get('REFRESH_TOKEN') or '').strip() else (
+                'no token sent' if not self.headers.get('Authorization') else 'token does not match')
+            return self.send(401, {'error': why})
         ds = self.q('id')
         if ds not in DATASET_IDS:
             return self.send(404, {'error': 'unknown dataset'})
