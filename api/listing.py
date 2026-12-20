@@ -10,7 +10,7 @@ A new row is added only when something tracked changed, so the "for sale since .
 import csv, io, json, os, re, secrets, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from _common import Base, get_rows, get_csv, put_csv, store
+from _common import Base, announce_added, get_rows, get_csv, put_csv, store
 
 WL = 'data/watch/properties'
 COLS = ['watch_id', 'checked_at', 'changed_at', 'address_entered', 'postcode_entered', 'note',
@@ -95,6 +95,7 @@ class handler(Base):
             wid = 'w' + secrets.token_hex(8)
             data = {'address': street[:120], 'postcode': postcode, 'suburb': suburb, 'note': '', 'added_at': now}
             db.cmd('HSET', 'rows:' + WL, wid, json.dumps(data))
+            announce_added(wid, data)
         else:
             wid, data = match['id'], match['data']
 

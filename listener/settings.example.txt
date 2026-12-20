@@ -1,0 +1,14 @@
+# Copy this file to ".env" in this same folder, then fill it in. Never commit or share .env.
+
+# Your Upstash storage's connection address. It starts with rediss:// and contains a password,
+# so it gives full access to the tracker's stored data: keep it on your own PC only.
+# Find it in Vercel: your project > Storage > the Upstash database > ".env.local" tab, the REDIS_URL
+# (or KV_URL) line. Or in the Upstash console: the database > Connect > the rediss:// address.
+REDIS_URL=
+
+# The command to run for each new home. It runs in this folder.
+# Example: RUN=python "C:\Users\me\scripts\new_home.py"
+RUN=python example_script.py
+
+# On the very first start, homes already on the watchlist are skipped. Set to yes to run them all once.
+RUN_EXISTING=no

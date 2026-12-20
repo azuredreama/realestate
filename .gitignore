@@ -5,3 +5,5 @@ __pycache__/
 seed/
 .venv/
 data/
+listener/seen.json*
+listener/*.log

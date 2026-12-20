@@ -72,7 +72,11 @@ class _FileStore:
                 out = 1 if ent else 0
             elif op == 'HSET':
                 h = ent['v'] if ent else {}
-                h[rest[0]] = rest[1]; db[key] = {'v': h, 'exp': None}; out = 1
+                out = 0 if rest[0] in h else 1
+                h[rest[0]] = rest[1]; db[key] = {'v': h, 'exp': None}
+            elif op == 'PUBLISH':   # nobody listens locally; keep the last few so tests can see them
+                log = (db.get('published:' + key) or {'v': []})['v'] + [rest[0]]
+                db['published:' + key] = {'v': log[-20:], 'exp': None}; out = 0
             elif op == 'HGETALL':
                 h = ent['v'] if ent else {}
                 out = [x for k, v in h.items() for x in (k, v)]
@@ -122,6 +126,18 @@ def get_rows(coll):
         except ValueError:
             pass
     return out
+
+
+WATCH_ADDED = 'mt:watch:added'   # channel the PC listener (listener/listener.py) subscribes to
+
+
+def announce_added(rid, data):
+    """Tell anything listening that a home was added to the watchlist. Never fails the request."""
+    try:
+        store().cmd('PUBLISH', WATCH_ADDED, json.dumps(
+            {'id': rid, **{k: str(data.get(k) or '') for k in ('address', 'suburb', 'postcode')}}))
+    except Exception:
+        pass
 
 
 def get_csv(ds):
