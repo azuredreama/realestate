@@ -17,7 +17,7 @@ import csv, io, json, os, re, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from _common import Base, get_csv, get_rows, put_csv, store, touch
-from listing import (WL, _int, _key, _num, _txt, load_details, merge_dupes, parse_link, record_details, save_details)
+from listing import (WL, _int, _key, _zone, _num, _txt, load_details, merge_dupes, parse_link, record_details, save_details)
 
 SALES = 'data/sales/rows'
 MONTHS = {m: i for i, m in enumerate(['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'], 1)}
@@ -145,6 +145,7 @@ class handler(Base):
                     'sale_method': SALE_METHOD.get(_method(e), ''),
                     'status': status, 'url': _url(e.get('url')), 'site': _txt(e.get('site') or src.get('site') or 'realestate.com.au', 60),
                     'lat': float(_num(p.get('latitude'), -45, -9) or 0) or None, 'lon': float(_num(p.get('longitude'), 110, 155) or 0) or None,
+                    'school_zone': _zone(p.get('latitude'), p.get('longitude'), ''),
                     'found_in': _txt(src.get('page_type') or 'saved page', 40), 'page_saved_at': _txt(src.get('file_saved_at'), 30),
                     'imported_at': now,
                 }

@@ -26,7 +26,7 @@ listener.log.1): connecting, each announcement received, and each call to your c
 exact command line, the details it was given, how long it took, its exit code and everything it
 printed. Set VERBOSE=no in .env for a shorter log.
 """
-import hashlib, json, os, re, shutil, subprocess, sys, time, traceback, urllib.error, urllib.request, webbrowser
+import hashlib, json, os, re, shutil, subprocess, sys, time, traceback, urllib.error, urllib.parse, urllib.request, webbrowser
 from urllib.parse import urlparse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -118,6 +118,89 @@ def connect(url):
     return r
 
 
+class Locator:
+    """Finds a home's map location on Vicmap's address register (the Victorian Government's free open data, the
+    same one the app's planning lookup uses), so the app can work out its school zone. Each address is looked up
+    once: results are kept in geocode_cache.json."""
+    WFS = 'https://opendata.maps.vic.gov.au/geoserver/wfs?'
+    CACHE = os.path.join(HERE, 'geocode_cache.json')
+    TYPES = {'ST': 'STREET', 'RD': 'ROAD', 'AVE': 'AVENUE', 'AV': 'AVENUE', 'CT': 'COURT', 'CRES': 'CRESCENT',
+             'CR': 'CRESCENT', 'DR': 'DRIVE', 'PDE': 'PARADE', 'PL': 'PLACE', 'GR': 'GROVE', 'GRV': 'GROVE',
+             'CL': 'CLOSE', 'TCE': 'TERRACE', 'HWY': 'HIGHWAY', 'BVD': 'BOULEVARD', 'BLVD': 'BOULEVARD',
+             'LA': 'LANE', 'LN': 'LANE', 'WY': 'WAY', 'SQ': 'SQUARE', 'CIRC': 'CIRCUIT', 'CCT': 'CIRCUIT',
+             'ESP': 'ESPLANADE', 'RISE': 'RISE', 'WALK': 'WALK', 'MEWS': 'MEWS'}
+
+    def __init__(self):
+        try:
+            with open(self.CACHE, encoding='utf-8') as f:
+                self.cache = json.load(f)
+        except (OSError, ValueError):
+            self.cache = {}
+
+    def parse(self, street):
+        a = re.sub(r'^(UNIT|APT|APARTMENT|FLAT|SHOP)\s+', '', str(street).split(',')[0].upper().strip())
+        a = a.split('/')[-1].strip()          # the building is enough for a school zone: drop unit numbers (G19/, 1&4/)
+        m = re.match(r'^(\d+)([A-Z]?)(?:\s*-\s*\d+[A-Z]?)?\s+(.+)$', a)   # 112-116 Anderson Road: the first number
+        if not m:
+            return None
+        unit = None
+        num, suf, rest = m.groups()
+        words = re.sub(r"[^A-Z \-']", ' ', rest).split()
+        rtype = None
+        if words and (words[-1] in self.TYPES or words[-1] in self.TYPES.values()):
+            rtype = self.TYPES.get(words[-1], words[-1]); words = words[:-1]
+        return {'unit': int(unit) if unit else None, 'num': int(num), 'suffix': suf, 'road': ' '.join(words), 'type': rtype} if words else None
+
+    def lookup(self, street, postcode):
+        p = self.parse(street)
+        if not p or not re.fullmatch(r'\d{4}', postcode):
+            return None
+        q = lambda v: "'" + re.sub(r"[^A-Z0-9 \-']", '', v).replace("'", "''") + "'"
+        cql = f"postcode={q(postcode)} AND road_name={q(p['road'])} AND house_number_1={p['num']}"
+        if p['type']:
+            cql += f" AND road_type={q(p['type'])}"
+        url = self.WFS + urllib.parse.urlencode({'service': 'WFS', 'version': '2.0.0', 'request': 'GetFeature',
+                                                 'outputFormat': 'application/json', 'srsName': 'EPSG:4326',
+                                                 'typeNames': 'open-data-platform:address', 'count': 50, 'cql_filter': cql})
+        with urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'personal-market-tracker/1.0'}), timeout=30) as r:
+            found = json.load(r).get('features', [])
+        ok = [f for f in found if (f['properties'].get('house_suffix_1') or '') == p['suffix']
+              and (p['unit'] is None or f['properties'].get('blg_unit_id_1') == p['unit'])] or found
+        ok.sort(key=lambda f: f['properties'].get('is_primary') != 'Y')
+        for f in ok:
+            g = f.get('geometry') or {}
+            if g.get('type') == 'Point':
+                lon, lat = g['coordinates'][:2]
+                return round(lat, 6), round(lon, 6)
+        return None
+
+    def fill(self, props):
+        """Add latitude and longitude to homes that don't have them. Returns how many were looked up."""
+        todo = [p for p in props if not (p.get('latitude') and p.get('longitude'))]
+        asked = 0
+        for p in todo:
+            street = str(p.get('street') or str(p.get('address') or '').split(',')[0])
+            postcode = re.sub(r'\D', '', str(p.get('postcode') or ''))[:4]
+            key = f'{postcode}|{street.upper().strip()}'
+            if key not in self.cache:
+                try:
+                    hit = self.lookup(street, postcode)
+                except Exception as e:
+                    debug(f'  Address lookup failed for {street} {postcode}: {e}')
+                    continue          # not cached: tried again next upload
+                self.cache[key] = list(hit) if hit else None
+                asked += 1
+            if self.cache[key]:
+                p['latitude'], p['longitude'] = self.cache[key]
+        if asked:
+            with open(self.CACHE, 'w', encoding='utf-8') as f:
+                json.dump(self.cache, f, indent=0)
+        found = sum(1 for p in todo if p.get('latitude'))
+        if todo:
+            log(f'  Map locations: {found} of {len(todo)} homes without one found on Vicmap ({asked} looked up, the rest remembered)')
+        return asked
+
+
 class Importer:
     """Uploads IMPORT_DIR/collated.json to the app whenever it changes (and has finished being written)."""
     FILE = 'collated.json'
@@ -179,6 +262,7 @@ class Importer:
         props = [{**{k: p.get(k) for k in keep_p if k != 'events'},
                   'events': [{k: e.get(k) for k in keep_e} for e in p.get('events') or [] if isinstance(e, dict)]}
                  for p in data.get('properties') or [] if isinstance(p, dict)]
+        Locator().fill(props)
         body = json.dumps({'generated_at': data.get('generated_at'), 'sources': data.get('sources') or [],
                            'suburbs': data.get('suburbs') or {}, 'properties': props}).encode()
         n_ev = sum(len(p['events']) for p in props)

@@ -116,14 +116,22 @@ def _key(address):
     return ' '.join(a[:2])
 
 
+_WP = []
+
+
 def _zone(lat, lon, previous):
+    """Which school zone a map point is in (the app's zone boundaries), or '' when it isn't known."""
     if previous:
         return previous
+    if not (lat and lon):
+        return ''
     try:
-        import importlib.util
-        spec = importlib.util.spec_from_file_location('wp', os.path.join(os.path.dirname(HERE), 'lib', 'watch_properties.py'))
-        mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
-        return mod.zone_of(float(lon), float(lat)) if lat and lon else ''
+        if not _WP:
+            import importlib.util
+            spec = importlib.util.spec_from_file_location('wp', os.path.join(os.path.dirname(HERE), 'lib', 'watch_properties.py'))
+            mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+            _WP.append(mod)
+        return _WP[0].zone_of(float(lon), float(lat))
     except Exception:
         return ''
 

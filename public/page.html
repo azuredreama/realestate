@@ -1316,6 +1316,8 @@ mt.saleTable = (rows, opts = {}) => {
   const t = document.createElement('table'); t.className = 'mt-table'; t.setAttribute('data-source', 'my_sales'); t.setAttribute('data-row-key', 'id');
   const heads = [['Sold', 'Date of sale'], ['Address'], ['Home', 'Type, bedrooms, bathrooms, car spaces'], ['Land', 'Block size'], ['Price', 'Sale price (blank if the agent withheld it)'], ['Price per m² of land', 'Sale price divided by the block size: a rough way to compare blocks'], ['How sold', 'At auction, or by private sale'], ['Link']];
   if (opts.dist) heads.splice(2, 0, ['Distance', 'How far from the watched home']);
+  const zones = rows.some((r) => r.school_zone);
+  if (zones) heads.splice(opts.dist ? 3 : 2, 0, ['School zone', 'Year 7 government school zone for 2027, worked out from where the home is on the map (blank if its location is unknown)']);
   if (opts.remove) heads.push(['']);
   const hr = document.createElement('tr');
   heads.forEach(([h, tip]) => { const th = document.createElement('th'); th.textContent = h; if (tip) th.title = tip; hr.appendChild(th); });
@@ -1328,6 +1330,7 @@ mt.saleTable = (rows, opts = {}) => {
     c(tr, r.sale_date ? mt.fmtDay(mt.parseDay(r.sale_date)) : '—');
     c(tr, [r.address, r.address.toLowerCase().includes(String(r.suburb || '').toLowerCase()) ? '' : r.suburb].filter(Boolean).join(', '));
     if (opts.dist) { const km = r._km; c(tr, km == null ? 'same postcode' : km < 1 ? `${Math.round(km * 1000 / 10) * 10} m` : `${km.toFixed(1)} km`, 'mt-r'); }
+    if (zones) { const z = String(r.school_zone || ''); c(tr, !z ? '—' : z.startsWith('Outside') ? 'Outside' : z.replace(/ School zone| SC zone| zone/g, ''), z && !z.startsWith('Outside') ? 'mt-ok' : ''); }
     c(tr, [r.property_type, n(r.bedrooms) != null ? `${r.bedrooms} bed` : '', n(r.bathrooms) != null ? `${r.bathrooms} bath` : '', n(r.parking) != null ? `${r.parking} car` : ''].filter(Boolean).join(' · ') || '—');
     c(tr, n(r.land_sqm) ? `${d3.format(',')(n(r.land_sqm))} m²` : '—', 'mt-r');
     c(tr, n(r.price) ? `$${d3.format(',')(n(r.price))}` : (r.price_text || 'Not shown'), 'mt-r');
