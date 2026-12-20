@@ -14,8 +14,14 @@ Your command gets the home's details as JSON on its input, and as environment va
 MT_ID, MT_URL (the listing link), MT_ADDRESS, MT_SUBURB and MT_POSTCODE. Treat them as plain
 text: anyone with the passcode can add a home. With OPEN_LINK=yes the listing also opens in
 your web browser, so you can look at it (and save it with the browser extension).
+
+Everything is written to listener.log in this folder (kept to about 5 MB, the previous part in
+listener.log.1): connecting, each announcement received, and each call to your command with the
+exact command line, the details it was given, how long it took, its exit code and everything it
+printed. Set VERBOSE=no in .env for a shorter log.
 """
-import json, os, re, subprocess, sys, time, webbrowser
+import json, os, re, subprocess, sys, time, traceback, webbrowser
+from urllib.parse import urlparse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CHANNEL = 'mt:watch:added'
@@ -24,13 +30,34 @@ SEEN_FILE = os.path.join(HERE, 'seen.json')
 LOG_FILE = os.path.join(HERE, 'listener.log')
 PING_EVERY = 300        # seconds; keeps a quiet connection known-good without using many storage commands
 RUN_TIMEOUT = 30 * 60
+LOG_MAX = 5_000_000
+OUTPUT_MAX = 20_000     # characters of your command's output kept in the log, per stream
+VERBOSE = True
 
 
-def log(msg):
-    line = time.strftime('%Y-%m-%d %H:%M:%S ') + msg
-    print(line, flush=True)
-    with open(LOG_FILE, 'a', encoding='utf-8') as f:
-        f.write(line + '\n')
+def _redact(text):
+    """Never let the storage password reach the screen or the log."""
+    return re.sub(r'(rediss?://[^:@/\s]*:)[^@\s]+@', r'\1***@', str(text))
+
+
+def log(msg, level='INFO'):
+    if level == 'DEBUG' and not VERBOSE:
+        return
+    stamp = time.strftime('%Y-%m-%d %H:%M:%S') + f'.{int(time.time() * 1000) % 1000:03d}'
+    lines = _redact(msg).split('\n')
+    text = '\n'.join([f'{stamp} {level:<5} {lines[0]}'] + [f'{"":>29}{x}' for x in lines[1:]])
+    print(text, flush=True)
+    try:
+        if os.path.exists(LOG_FILE) and os.path.getsize(LOG_FILE) > LOG_MAX:
+            os.replace(LOG_FILE, LOG_FILE + '.1')
+        with open(LOG_FILE, 'a', encoding='utf-8') as f:
+            f.write(text + '\n')
+    except OSError:
+        pass
+
+
+def debug(msg):
+    log(msg, 'DEBUG')
 
 
 def settings():
@@ -42,11 +69,13 @@ def settings():
                 k, sep, v = line.strip().partition('=')
                 if sep and not k.startswith('#'):
                     out[k.strip()] = v.strip().strip('"').strip("'").strip()
-    for k in ('REDIS_URL', 'RUN', 'RUN_EXISTING', 'OPEN_LINK'):
+    for k in ('REDIS_URL', 'RUN', 'RUN_EXISTING', 'OPEN_LINK', 'VERBOSE'):
         out[k] = os.environ.get('MT_' + k) or out.get(k, '')
     if not out['REDIS_URL'].startswith('rediss://'):
         sys.exit('REDIS_URL is missing from listener/.env (it starts with rediss://). See settings.example.txt.')
     out['OPEN_LINK'] = out['OPEN_LINK'].lower() in ('1', 'yes', 'true')
+    global VERBOSE
+    VERBOSE = out['VERBOSE'].lower() not in ('0', 'no', 'false')
     if not out['RUN'] and not out['OPEN_LINK']:
         sys.exit('Set RUN (a command to run for each new home) or OPEN_LINK=yes in listener/.env.')
     return out
@@ -54,8 +83,14 @@ def settings():
 
 def connect(url):
     import redis   # pip install redis
-    return redis.from_url(url, decode_responses=True, socket_keepalive=True,
-                          socket_connect_timeout=15, health_check_interval=0)
+    u = urlparse(url)
+    log(f'Connecting to storage at {u.hostname}:{u.port or 6379} (redis-py {redis.__version__})')
+    t = time.time()
+    r = redis.from_url(url, decode_responses=True, socket_keepalive=True,
+                       socket_connect_timeout=15, health_check_interval=0)
+    r.ping()
+    log(f'Connected in {(time.time() - t) * 1000:.0f} ms')
+    return r
 
 
 class Listener:
@@ -82,31 +117,57 @@ class Listener:
         return {'id': rid, **{k: v for k, v in data.items() if k != 'id'}}
 
     def run(self, home):
-        env = dict(os.environ, MT_ID=home['id'], **{'MT_' + k.upper(): str(home.get(k) or '')
-                                                     for k in ('url', 'address', 'suburb', 'postcode')})
-        label = (f"{home['address']}, {home.get('suburb', '')} {home.get('postcode', '')}".strip(', ')
-                 if home.get('address') else home.get('url', '') or home.get('suburb', ''))
-        log(f'New home: {label} ({home["id"]})')
         url = str(home.get('url') or '')
-        if not re.fullmatch(r'https://[a-z0-9.-]+/[A-Za-z0-9/_.+-]*', url):
-            url = home['url'] = env['MT_URL'] = ''     # not a plain listing link: don't open or pass it on
-        if self.cfg.get('OPEN_LINK') and url.startswith('https://'):
-            webbrowser.open(url)
-            log(f'  opened {url}')
+        if url and not re.fullmatch(r'https://[a-z0-9.-]+/[A-Za-z0-9/_.+-]*', url):
+            log(f'The link {url!r} has characters a listing link never has: not opening it or passing it on', 'WARN')
+            url = home['url'] = ''
+        mt = {'MT_ID': home['id'], **{'MT_' + k.upper(): str(home.get(k) or '') for k in ('url', 'address', 'suburb', 'postcode')}}
+        label = (f"{home['address']}, {home.get('suburb', '')} {home.get('postcode', '')}".strip(', ')
+                 if home.get('address') else url or home.get('suburb', '') or '(no address or link)')
+        log(f'New home: {label} [id {home["id"]}]')
+        debug('Home details from the watchlist:\n' + json.dumps(home, indent=2, ensure_ascii=False))
+        if url and self.cfg.get('OPEN_LINK'):
+            ok = webbrowser.open(url)
+            log(f'Opened in your browser: {url}' if ok else f'Could not open your browser for {url}', 'INFO' if ok else 'WARN')
+        elif self.cfg.get('OPEN_LINK'):
+            log('No listing link to open for this home')
         if not self.cfg.get('RUN'):
+            debug('RUN is empty in .env, so no command is run')
             return
+        stdin = json.dumps(home)
+        log(f'Calling your command: {self.cfg["RUN"]}')
+        debug(f'  working folder: {HERE}\n'
+              + '\n'.join(f'  {k}={v}' for k, v in mt.items())
+              + f'\n  input (JSON): {stdin}')
+        t = time.time()
         try:
-            p = subprocess.run(self.cfg['RUN'], shell=True, input=json.dumps(home), text=True,
-                               capture_output=True, env=env, cwd=HERE, timeout=RUN_TIMEOUT)
-            out = (p.stdout + p.stderr).strip()
-            if out:
-                log('  ' + out[-2000:].replace('\n', '\n  '))
-            log(f'  finished (exit code {p.returncode})')
-        except subprocess.TimeoutExpired:
-            log(f'  stopped after {RUN_TIMEOUT // 60} minutes')
+            p = subprocess.Popen(self.cfg['RUN'], shell=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                 stderr=subprocess.PIPE, text=True, encoding='utf-8', errors='replace',
+                                 env=dict(os.environ, **mt), cwd=HERE)
+            debug(f'  started, process id {p.pid}')
+            try:
+                out, err = p.communicate(stdin, timeout=RUN_TIMEOUT)
+            except subprocess.TimeoutExpired:
+                p.kill()
+                out, err = p.communicate()
+                log(f'Your command was stopped after {RUN_TIMEOUT // 60} minutes', 'ERROR')
+        except OSError as e:
+            log(f'Your command could not start: {e}', 'ERROR')
+            return
+        secs = time.time() - t
+        for name, text in (('output', out), ('errors (stderr)', err)):
+            text = (text or '').rstrip()
+            if text:
+                cut = f' (last {OUTPUT_MAX} characters)' if len(text) > OUTPUT_MAX else ''
+                log(f'Your command printed {name}{cut}:\n' + text[-OUTPUT_MAX:], 'INFO' if name == 'output' else 'WARN')
+            else:
+                debug(f'Your command printed no {name}')
+        log(f'Your command finished in {secs:.1f} s with exit code {p.returncode}'
+            + ('' if p.returncode == 0 else ' (not 0: it reported a problem)'), 'INFO' if p.returncode == 0 else 'ERROR')
 
     def handle(self, r, rid, fallback=None):
         if rid in self.seen:
+            debug(f'Home {rid} was already handled, so it is skipped')
             return
         self.seen.add(rid)
         self.save_seen()          # before running, so a crash never runs it twice
@@ -115,6 +176,8 @@ class Listener:
     def catch_up(self, r):
         ids = set(r.hkeys(WATCHLIST))
         new = ids - self.seen
+        log(f'Checking for homes added while not listening: {len(ids)} on the watchlist, '
+            f'{len(ids & self.seen)} already handled, {len(new)} new')
         if self.first_run and self.cfg.get('RUN_EXISTING', '').lower() not in ('1', 'yes', 'true'):
             self.seen |= ids
             self.save_seen()
@@ -122,7 +185,7 @@ class Listener:
                 'Only homes added from now on will run your command.')
         else:
             if new:
-                log(f'{len(new)} home(s) added while not listening')
+                log(f'Catching up on {len(new)} home(s): ' + ', '.join(sorted(new)))
             for rid in sorted(new):
                 self.handle(r, rid)
         self.first_run = False
@@ -131,20 +194,26 @@ class Listener:
         r = self.client or connect(self.cfg['REDIS_URL'])
         p = r.pubsub(ignore_subscribe_messages=True)
         p.subscribe(CHANNEL)      # subscribe first, then catch up, so nothing slips in between
+        debug(f'Subscribed to announcements on "{CHANNEL}"')
         self.catch_up(r)
-        log('Listening for new homes...')
+        log('Listening for new homes... (Ctrl+C to stop)')
         last_ping = time.time()
         while True:
             m = p.get_message(timeout=30)
             if m and m.get('type') == 'message':
+                log(f'Announcement received: {m["data"]}')
                 try:
                     msg = json.loads(m['data'])
                     self.handle(r, str(msg['id']), msg)
                 except (ValueError, KeyError, TypeError):
-                    log('Ignored a message that was not a new home')
+                    log('That announcement was not a new home, so it was ignored', 'WARN')
+            elif m:
+                debug(f'Storage message: {m}')
             if time.time() - last_ping > PING_EVERY:
+                t = time.time()
                 p.ping()
                 last_ping = time.time()
+                debug(f'Connection check OK ({(last_ping - t) * 1000:.0f} ms); still listening')
 
     def forever(self):
         wait = 5
@@ -155,7 +224,8 @@ class Listener:
                 log('Stopped')
                 return
             except Exception as e:   # connection dropped, PC woke from sleep, network change...
-                log(f'Connection lost ({type(e).__name__}); retrying in {wait}s')
+                log(f'Connection lost ({type(e).__name__}: {e}); retrying in {wait}s', 'WARN')
+                debug(traceback.format_exc().rstrip())
                 self.client = None
                 time.sleep(wait)
                 wait = min(wait * 2, 120)
@@ -166,6 +236,15 @@ class Listener:
 def main(argv):
     cfg = settings()
     lst = Listener(cfg)
+    u = urlparse(cfg['REDIS_URL'])
+    log(f'Listener starting (Python {sys.version.split()[0]}, process id {os.getpid()})')
+    debug(f'  settings file: {os.path.join(HERE, ".env")}\n'
+          f'  storage: {u.hostname}:{u.port or 6379}\n'
+          f'  RUN: {cfg["RUN"] or "(empty: no command)"}\n'
+          f'  OPEN_LINK: {"yes" if cfg["OPEN_LINK"] else "no"}\n'
+          f'  RUN_EXISTING: {cfg.get("RUN_EXISTING") or "no"}\n'
+          f'  homes already handled: {len(lst.seen)}{" (first start)" if lst.first_run else ""}\n'
+          f'  log file: {LOG_FILE}')
     if '--rerun' in argv:
         rid = argv[argv.index('--rerun') + 1]
         r = connect(cfg['REDIS_URL'])

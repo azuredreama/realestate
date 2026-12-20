@@ -16,3 +16,6 @@ RUN=python example_script.py
 
 # On the very first start, homes already on the watchlist are skipped. Set to yes to run them all once.
 RUN_EXISTING=no
+
+# Detailed log (yes or no). The log is listener.log in this folder.
+VERBOSE=yes
