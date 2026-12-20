@@ -552,6 +552,14 @@ class Reviewer:
     def base_cmd(self):
         return [self.claude, '-p', '--output-format', 'stream-json', '--verbose', '--disallowedTools', self.NO_TOOLS]
 
+    # The chat may also look things up on the web (planning rules, Victorian sale law, terms it's unsure of).
+    # Still no shell, no editing, and file reads stay inside the review's own folder.
+    CHAT_NO_TOOLS = 'Bash,Edit,Write,MultiEdit,NotebookEdit,Task,Glob,Grep,TodoWrite'
+
+    def chat_cmd(self):
+        return [self.claude, '-p', '--output-format', 'stream-json', '--verbose',
+                '--allowedTools', 'WebSearch,WebFetch', '--disallowedTools', self.CHAT_NO_TOOLS]
+
     ATTEMPTS = 3
     STALL = 10 * 60          # seconds without any output from Claude Code before it's treated as stuck
     CONTINUE = ('Carry on with the Section 32 review from where you stopped. Keep writing short progress notes. '
@@ -702,6 +710,10 @@ class Reviewer:
             elif b.get('type') == 'tool_use' and b.get('name') == 'Read':
                 pages = str((b.get('input') or {}).get('pages') or '').strip()
                 text = f'Reading pages {pages.replace("-", "\u2013")}' if pages else 'Opening the PDF'
+            elif b.get('type') == 'tool_use' and b.get('name') == 'WebSearch':
+                text = f'Searching the web: {str((b.get("input") or {}).get("query") or "")[:120]}'
+            elif b.get('type') == 'tool_use' and b.get('name') == 'WebFetch':
+                text = f'Reading {urlparse(str((b.get("input") or {}).get("url") or "")).netloc or "a web page"}'
             text = re.sub(r'[\x00-\x1f]+', ' ', text).strip()
             if text:
                 out.append(text[:200] + ('\u2026' if len(text) > 200 else ''))
@@ -796,7 +808,8 @@ class Reviewer:
             sid = state.get('chat_session')
             if sid:
                 prompt = (f'The buyer asks:\n<question>\n{q["text"]}\n</question>\n'
-                          'Same rules as before: answer only about this property and its documents, briefly, with page numbers.')
+                          'Same rules as before: answer only about this property and its documents, briefly, with page numbers; '
+                          'look up anything you are not sure of on official sources and name them.')
             else:
                 with open(self.CHAT_PROMPT, encoding='utf-8') as f:
                     tmpl = f.read()
@@ -811,7 +824,7 @@ class Reviewer:
                     history=('\nThe conversation so far:' + history) if history else '',
                     question=q['text'])
                 put('Looking over the review.' if not pdf else 'Looking over the review and the PDF.')
-            cmd = self.base_cmd() + (['--resume', sid] if sid else [])
+            cmd = self.chat_cmd() + (['--resume', sid] if sid else [])
             if self.cfg.get('S32_MODEL'):
                 cmd += ['--model', self.cfg['S32_MODEL']]
             env = dict(os.environ)

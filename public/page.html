@@ -3588,7 +3588,7 @@ document.querySelectorAll('a[href="#notes"], a[href="#words"]').forEach((a) => a
   const chatPanel = () => {
     const box = mk('section', 'mt-s32-chat'); box.setAttribute('aria-label', 'Ask Claude about this Section 32');
     const h = mk('div', 'mt-s32-chat-h');
-    h.append(mk('b', null, 'Ask Claude about this Section 32'), mk('span', null, 'Answered by Claude on the PC that runs the listener, usually within a minute.'));
+    h.append(mk('b', null, 'Ask Claude about this Section 32'), mk('span', null, 'Answered by Claude on the PC that runs the listener. It checks the PDF and official sources, so allow a minute or two.'));
     const msgs = mk('div', 'mt-s32-msgs'); msgs.setAttribute('aria-live', 'polite');
     msgs.appendChild(mk('p', 'mt-s32-empty', 'Loading the conversation\u2026'));
     const form = mk('form', 'mt-s32-compose');
