@@ -195,8 +195,13 @@ class Base(BaseHTTPRequestHandler):
     def ip(self):
         return (self.headers.get('X-Forwarded-For') or self.client_address[0] or '?').split(',')[0].strip()
 
+    def bearer_session(self):
+        """The browser extension signs in with a token instead of the cookie."""
+        got = (self.headers.get('Authorization') or '').strip()
+        return got.startswith('Session ') and valid_session(got[8:].strip())
+
     def signed_in(self):
-        return valid_session(self.cookie(COOKIE))
+        return valid_session(self.cookie(COOKIE)) or self.bearer_session()
 
     def token_ok(self, env_name):
         want = (os.environ.get(env_name) or '').strip()   # tolerate a stray space or line break from pasting
@@ -230,7 +235,8 @@ class Base(BaseHTTPRequestHandler):
         fn = getattr(self, name, None)
         if fn is None:
             return self.send(405, {'error': 'method not allowed'})
-        if name != 'get' and not self.same_origin():
+        # A token in a header can't be sent by another site, so only cookie sign-ins need the origin check.
+        if name != 'get' and not self.bearer_session() and not self.same_origin():
             return self.send(403, {'error': 'wrong origin'})
         try:
             fn()

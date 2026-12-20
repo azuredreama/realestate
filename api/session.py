@@ -30,7 +30,10 @@ class handler(Base):
                 db.cmd('EXPIRE', 'fail:all', 3600)
             return self.send(401, {'error': "That passcode isn't right."})
         db.cmd('DEL', ip_key)
-        self.send(200, {'signed_in': True}, headers=[_cookie(make_session(), SESSION_DAYS * 86400)])
+        token = make_session()
+        if body.get('want_token'):   # the browser extension keeps this token instead of a cookie
+            return self.send(200, {'signed_in': True, 'token': token})
+        self.send(200, {'signed_in': True}, headers=[_cookie(token, SESSION_DAYS * 86400)])
 
     def delete(self):
         self.send(200, {'signed_in': False}, headers=[_cookie('', 0)])

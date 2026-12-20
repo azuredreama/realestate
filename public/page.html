@@ -2466,6 +2466,8 @@ mt.lookingUp = (text) => {
   const line = (td, text, cls) => { const d = document.createElement('div'); d.textContent = text; if (cls) d.className = cls; td.appendChild(d); return d; };
   const day = (s) => (s ? mt.fmtDay(mt.parseDay(String(s).slice(0, 10))) : '');
   const STATUS = { on_market: 'For sale', withdrawn: 'Withdrawn (no sale recorded)', sold: 'Sold' };
+  // The details' link goes to PropRadar, or to the listing they were saved from with the browser extension.
+  mt.linkLabel = (u) => { const h = String(u).replace(/^https:\/\/(www\.)?/, '').split('/')[0]; return /propradar/.test(h) ? 'PropRadar page' : `Listing on ${h}`; };
   const title = (s) => String(s || '').toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase());
   const selectProp = (id) => {
     mt.state.prop = id;
@@ -2597,7 +2599,7 @@ mt.lookingUp = (text) => {
     if (P) head.appendChild(mk('span', 'mt-badge' + (P.listing_status === 'on_market' ? ' mt-badge-on' : ''), STATUS[P.listing_status] || title(P.listing_status) || 'Status unknown'));
     if (R && R.council) head.appendChild(mk('span', 'mt-small', `${R.council} council`));
     const u = P && mt.safeUrl(P.propradar_url);
-    if (u) { const a = mk('a', 'mt-small', 'PropRadar page'); a.href = u; a.target = '_blank'; a.rel = 'noopener noreferrer'; head.appendChild(a); }
+    if (u) { const a = mk('a', 'mt-small', mt.linkLabel(u)); a.href = u; a.target = '_blank'; a.rel = 'noopener noreferrer'; head.appendChild(a); }
     el.appendChild(head);
     el.appendChild(mt.sqmLinks(W0.postcode, `Its postcode (${String(W0.postcode).replace(/\D/g, '')}) on SQM Research, which only publishes by postcode: `));
     if (!R || R.status !== 'found') {
@@ -2708,7 +2710,7 @@ mt.lookingUp = (text) => {
       const a = cell(tr, '');
       line(a, r.address + (r.suburb ? `, ${r.suburb}` : '') + ` ${r.postcode}`);
       line(a, 'Open full breakdown ›', 'mt-wl-view');
-      if (L && L.matched_address && !L.matched_address.toUpperCase().startsWith(String(r.address).toUpperCase() + ',')) line(a, 'PropRadar matched: ' + L.matched_address, 'mt-small');
+      if (L && L.matched_address && !L.matched_address.toUpperCase().startsWith(String(r.address).toUpperCase() + ',')) line(a, 'Matched: ' + L.matched_address, 'mt-small');
       if (r.note) line(a, r.note, 'mt-small');
       if (!L) {
         cell(tr, '—'); cell(tr, '—');
@@ -2722,7 +2724,7 @@ mt.lookingUp = (text) => {
         const bits = [L.property_type, L.bedrooms !== '' && L.bedrooms != null ? `${L.bedrooms} bed` : '', L.bathrooms !== '' && L.bathrooms != null ? `${L.bathrooms} bath` : '', L.parking !== '' && L.parking != null ? `${L.parking} car` : '', L.land_sqm ? `${d3.format(',')(+L.land_sqm)} m² land` : ''].filter(Boolean);
         const home = cell(tr, ''); line(home, bits.join(' · ') || '—');
         const u = mt.safeUrl(L.propradar_url);
-        if (u) { const ln = document.createElement('a'); ln.href = u; ln.target = '_blank'; ln.rel = 'noopener noreferrer'; ln.textContent = 'PropRadar page'; ln.className = 'mt-small'; home.appendChild(ln); }
+        if (u) { const ln = document.createElement('a'); ln.href = u; ln.target = '_blank'; ln.rel = 'noopener noreferrer'; ln.textContent = mt.linkLabel(u); ln.className = 'mt-small'; home.appendChild(ln); }
         const s = cell(tr, ''); line(s, STATUS[L.listing_status] || title(L.listing_status) || '—', 'mt-wl-status');
         const found = h.filter((x) => x.status === 'found');
         const runs = found.filter((x, i) => i === 0 || x.listing_status !== found[i - 1].listing_status);
