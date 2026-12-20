@@ -213,7 +213,9 @@
       lastChange = s.changed;
     } catch {}
   };
-  setInterval(checkChanges, 15000);
+  // Every 15 seconds; every 4 while the page sets window.MT_FAST (e.g. a Section 32 review is running).
+  const tick = () => setTimeout(async () => { await checkChanges(); tick(); }, window.MT_FAST ? 4000 : 15000);
+  tick();
   document.addEventListener('visibilitychange', checkChanges);
 
   // ---------- passcode screen, then the dashboard ----------

@@ -296,6 +296,21 @@
 .mt-s32-bar i { position: absolute; top: 0; bottom: 0; left: 0; background: var(--st); transition: width .3s; }
 .mt-s32-bar.busy i { width: 35%; animation: mt-s32-slide 1.8s ease-in-out infinite; }
 .mt-s32-new { animation: mt-s32-pop .7s ease-out; }
+/* Claude's notes as it reads: newest at the bottom, fading in, with a blinking cursor */
+.mt-s32-live { margin: 0 12px 14px; padding: 10px 12px; border-radius: var(--cds-radius); background: color-mix(in srgb, var(--st) 7%, transparent);
+  border: 1px solid color-mix(in srgb, var(--st) 25%, transparent); font-size: var(--cds-font-size-caption); }
+.mt-s32-live-h { display: flex; align-items: center; gap: 6px; font-weight: var(--cds-font-weight-medium); color: var(--st); margin-bottom: 6px; }
+.mt-s32-live ol { list-style: none; margin: 0; padding: 0; }
+.mt-s32-live li { display: flex; gap: 8px; padding: 2px 0; color: var(--color-fg-muted); }
+.mt-s32-live li time { flex: none; opacity: .7; font-variant-numeric: tabular-nums; }
+.mt-s32-live li.fresh { animation: mt-s32-in .5s ease-out; }
+.mt-s32-live li:last-child { color: var(--color-fg); }
+.mt-s32-live li:last-child span::after { content: '\2588'; font-size: .8em; margin-left: 3px; color: var(--st); animation: mt-s32-blink 1s steps(1) infinite; }
+.mt-s32-st-done .mt-s32-live li:last-child span::after { content: none; }
+.mt-s32-trail summary { cursor: pointer; color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); margin-top: 10px; }
+.mt-s32-trail .mt-s32-live { margin: 8px 0 0; }
+@keyframes mt-s32-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@keyframes mt-s32-blink { 50% { opacity: 0; } }
 .mt-s32-new .mt-s32-badge { animation: mt-s32-glow 1.4s ease-out 2; }
 @keyframes mt-s32-spin { to { transform: rotate(360deg); } }
 @keyframes mt-s32-pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .35; transform: scale(.7); } }
@@ -304,7 +319,7 @@
 @keyframes mt-s32-pop { 0% { transform: scale(.98); } 50% { transform: scale(1.01); } 100% { transform: none; } }
 @keyframes mt-s32-glow { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--st) 70%, transparent); } 100% { box-shadow: 0 0 0 12px transparent; } }
 @media (prefers-reduced-motion: reduce) {
-  .mt-s32-ico, .mt-s32-steps li.now::before, .mt-s32-bar.busy i, .mt-s32-new, .mt-s32-new .mt-s32-badge { animation: none !important; }
+  .mt-s32-ico, .mt-s32-steps li.now::before, .mt-s32-bar.busy i, .mt-s32-new, .mt-s32-new .mt-s32-badge, .mt-s32-live li, .mt-s32-live li span::after { animation: none !important; }
   .mt-s32-bar.busy i { width: 100%; opacity: .6; }
 }
 @media (prefers-reduced-motion: reduce) { .mt-pagebtn, .mt-btn, .mt-tile { transition: none; } }
@@ -3149,6 +3164,28 @@ document.querySelectorAll('a[href="#notes"], a[href="#words"]').forEach((a) => a
   const progress = {};                   // upload progress, by where it was started ('home' or 'page')
   const open = new Set();                // reviews expanded on screen
   const LABEL = { green: 'Mostly fine', amber: 'Some things to check', red: 'Serious issues to look at' };
+  const seenNotes = new Map();           // review id -> notes already shown, so only new ones fade in
+  const clock = (iso) => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' }); };
+  const notesBox = (r, title, limit) => {
+    const notes = (r.notes || []).slice(-limit);
+    const box = mk('div', 'mt-s32-live');
+    const h = mk('div', 'mt-s32-live-h'); h.append(mk('span', 'mt-s32-ico'), document.createTextNode(title)); box.appendChild(h);
+    const ol = mk('ol'); ol.setAttribute('aria-live', 'polite');
+    const before = seenNotes.get(r.id) ?? (r.notes || []).length;
+    const start = (r.notes || []).length - notes.length;
+    notes.forEach((n, i) => {
+      const li = mk('li', start + i >= before ? 'fresh' : null);
+      const tm = mk('time', null, clock(n.t)); tm.dateTime = n.t || '';
+      li.append(tm, mk('span', null, n.text));
+      ol.appendChild(li);
+    });
+    if (!notes.length) { const li = mk('li'); li.append(mk('time', null, ''), mk('span', null, r.status === 'analysing' ? 'Starting\u2026' : 'Waiting for the PC to pick it up\u2026')); ol.appendChild(li); }
+    seenNotes.set(r.id, (r.notes || []).length);
+    box.appendChild(ol);
+    return box;
+  };
+  // check for news every 4 s (not 15) while a review is running, or was uploaded in the last 10 minutes
+  const busy = (r) => r.status === 'analysing' || (r.status === 'queued' && Date.now() - new Date(r.uploaded_at) < 600000);
   const lastStatus = new Map();          // review id -> status last drawn, to celebrate one that just finished
   const ago = (iso) => { const m = Math.max(0, Math.round((Date.now() - new Date(iso)) / 60000)); return m < 1 ? 'just now' : m === 1 ? '1 min' : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`; };
   // keep "reviewing for N min" current while anything is in progress
@@ -3230,7 +3267,7 @@ document.querySelectorAll('a[href="#notes"], a[href="#words"]').forEach((a) => a
   };
   const STAT = { ok: ['OK', 'mt-ok'], issue: ['Issue', 'mt-warn'], missing: ['Missing', 'mt-warn'], unclear: ['Unclear', ''], 'not applicable': ['n/a', ''] };
 
-  const report = (rep) => {
+  const report = (rep, notes) => {
     const box = mk('div', 'mt-s32-body');
     if (rep.summary) box.appendChild(mk('p', null, rep.summary));
     if (rep.overall_reason) box.appendChild(mk('p', 'mt-note', rep.overall_reason));
@@ -3239,6 +3276,12 @@ document.querySelectorAll('a[href="#notes"], a[href="#words"]').forEach((a) => a
       grid('Outgoings', ['Item', 'Amount', 'Note', 'Page'], (rep.outgoings || []).map((o) => [[o.item || ''], [o.amount || ''], [o.note || ''], [o.page || '']])),
       bullets('Missing or out of date', rep.missing_documents), bullets('Questions for the agent', rep.questions_for_agent), bullets('Before you sign or bid', rep.before_signing)]
       .forEach((x) => { if (x) box.appendChild(x); });
+    if (notes && notes.length) {
+      const d = mk('details', 'mt-s32-trail');
+      d.appendChild(mk('summary', null, `How Claude worked through it (${notes.length} notes)`));
+      d.appendChild(notesBox({ id: '', notes, status: 'done' }, 'Claude\u2019s notes while reading', 40));
+      box.appendChild(d);
+    }
     box.appendChild(mk('p', 'mt-small', 'A guide to help you ask the right questions, not legal advice. Have a conveyancer or property lawyer check the contract and Section 32 before you sign or bid.'));
     return box;
   };
@@ -3293,10 +3336,11 @@ document.querySelectorAll('a[href="#notes"], a[href="#words"]').forEach((a) => a
       const steps = mk('ol', 'mt-s32-steps');
       ['Uploaded', 'PC picks it up', 'Claude reads it (5\u201315 min)', 'Review ready'].forEach((t, i) => steps.appendChild(mk('li', i < at ? 'done' : i === at ? 'now' : '', t)));
       el.appendChild(steps);
+      if (r.status === 'analysing') el.appendChild(notesBox(r, 'Claude is reading the Section 32', 8));
       if (r.status !== 'queued') { const bar = mk('div', 'mt-s32-bar busy'); bar.appendChild(mk('i')); el.appendChild(bar); }
     }
     if (r.status === 'done') {
-      const body = report(rep); body.hidden = !open.has(r.id); el.appendChild(body);
+      const body = report(rep, r.notes); body.hidden = !open.has(r.id); el.appendChild(body);
       const toggle = () => { if (open.has(r.id)) open.delete(r.id); else open.add(r.id); body.hidden = !open.has(r.id); };
       head.addEventListener('click', toggle);
       head.addEventListener('keydown', (ev) => { if ((ev.key === 'Enter' || ev.key === ' ') && ev.target === head) { ev.preventDefault(); toggle(); } });
@@ -3325,11 +3369,13 @@ document.querySelectorAll('a[href="#notes"], a[href="#words"]').forEach((a) => a
   };
   dash.draw('s32-home', (el) => {
     const d = dash.data('s32_reports');
+    window.MT_FAST = d.status === 'ok' && d.data.some(busy);
     if (d.status !== 'ok') { el.textContent = d.status === 'loading' ? 'Loading\u2026' : ''; return; }
     list(el, d.data.filter((r) => r.watch_id && r.watch_id === mt.state.prop), 'home', 'No Section 32 for this home yet. Upload the PDF the agent sent you to get a plain-English review.');
   });
   dash.draw('s32-all', (el) => {
     const d = dash.data('s32_reports');
+    window.MT_FAST = d.status === 'ok' && d.data.some(busy);
     if (d.status !== 'ok') { el.textContent = d.status === 'loading' ? 'Loading\u2026' : "The reviews couldn't load."; return; }
     list(el, d.data, 'page', 'No Section 32 reviews yet.');
   });

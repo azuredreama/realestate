@@ -456,7 +456,7 @@ class Reviewer:
         # 2. Claude Code reads it and writes the review
         with open(self.PROMPT, encoding='utf-8') as f:
             prompt = f.read().format(filename=name)
-        cmd = [self.claude, '-p', '--output-format', 'json', '--allowedTools', 'Read',
+        cmd = [self.claude, '-p', '--output-format', 'stream-json', '--verbose', '--allowedTools', 'Read',
                '--disallowedTools', 'Bash,Edit,Write,MultiEdit,NotebookEdit,WebFetch,WebSearch,Task']
         if self.cfg.get('S32_MODEL'):
             cmd += ['--model', self.cfg['S32_MODEL']]
@@ -467,20 +467,15 @@ class Reviewer:
         debug('  Signed in with: ' + ('CLAUDE_CODE_OAUTH_TOKEN from .env' if self.cfg.get('CLAUDE_CODE_OAUTH_TOKEN')
                                       else "Claude Code's own saved sign-in"))
         t = time.time()
-        try:
-            p = subprocess.run(cmd, input=prompt, cwd=folder, capture_output=True, text=True, encoding='utf-8',
-                               errors='replace', timeout=self.TIMEOUT, env=env)
-        except subprocess.TimeoutExpired:
-            row.update(status='failed', error=f'The review took longer than {self.TIMEOUT // 60} minutes and was stopped.')
-            return self.save(r, rid, row)
+        final, why, gone = self.run_live(cmd, prompt, folder, env, r, rid, row)
         secs = time.time() - t
-        debug(f'  Claude Code finished in {secs:.0f} s with exit code {p.returncode}'
-              + (f'\n  errors: {p.stderr.strip()[-2000:]}' if p.stderr.strip() else ''))
-        report, why = self.parse(p.stdout)
+        if gone:
+            return log(f'Section 32 review {rid} was deleted while it was being reviewed, so it was stopped')
+        report, why = self.parse(final) if final else (None, why)
         if report is None:
             row.update(status='failed', error=why)
             self.save(r, rid, row)
-            return log(f'Section 32 review {rid} failed: {why}\n{p.stdout.strip()[-3000:]}', 'ERROR')
+            return log(f'Section 32 review {rid} failed: {why}\n{(final or "")[-3000:]}', 'ERROR')
 
         # 3. the report on the row; the stored pieces are no longer needed
         row.update(status='done', report=report, error='', seconds=round(secs),
@@ -491,6 +486,78 @@ class Reviewer:
         log(f'Section 32 review {rid} done in {secs:.0f} s: {label}: {report.get("overall", "?")}, '
             f'{len(report.get("red_flags", []))} red, {len(report.get("amber_flags", []))} amber, '
             f'{len(report.get("green_flags", []))} green')
+
+    NOTES_MAX = 40
+
+    def run_live(self, cmd, prompt, folder, env, r, rid, row):
+        """Run Claude Code with its progress streamed: each short note it writes, and each set of pages it reads,
+        is added to the review's notes (saved at most every 1.5 seconds) so the page can show them as it goes.
+        Returns (final result line or '', why it failed, deleted while running)."""
+        row['notes'] = []
+        p = subprocess.Popen(cmd, cwd=folder, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                             stderr=subprocess.PIPE, text=True, encoding='utf-8', errors='replace')
+        late = []
+        timer = threading.Timer(self.TIMEOUT, lambda: (late.append(1), p.kill()))
+        timer.start()
+        errs = []
+        threading.Thread(target=lambda: errs.append(p.stderr.read()), daemon=True).start()
+        final, last_save, dirty, gone = '', 0.0, False, False
+        try:
+            p.stdin.write(prompt)
+            p.stdin.close()
+            for line in p.stdout:
+                try:
+                    ev = json.loads(line)
+                except ValueError:
+                    continue
+                if ev.get('type') == 'result':
+                    final = line
+                    continue
+                for note in self.notes_from(ev):
+                    debug(f'  Claude: {note}')
+                    row['notes'] = (row['notes'] + [{'t': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), 'text': note}])[-self.NOTES_MAX:]
+                    dirty = True
+                if dirty and time.time() - last_save > 1.5:
+                    if not r.hexists(S32_ROWS, rid):     # deleted in the app: stop
+                        gone = True
+                        p.kill()
+                        break
+                    self.save(r, rid, row)
+                    last_save, dirty = time.time(), False
+            p.wait()
+        finally:
+            timer.cancel()
+        if dirty and not gone:
+            self.save(r, rid, row)
+        debug(f'  Claude Code finished with exit code {p.returncode}'
+              + (f'\n  errors: {errs[0].strip()[-2000:]}' if errs and errs[0] and errs[0].strip() else ''))
+        if not final and not gone:
+            return '', (f'The review took longer than {self.TIMEOUT // 60} minutes and was stopped.' if late
+                        else 'Claude Code gave no answer (is it signed in? See CLAUDE_CODE_OAUTH_TOKEN in settings.example.txt).'), False
+        return final, '', gone
+
+    @staticmethod
+    def notes_from(ev):
+        """Short progress lines from one Claude Code event: its brief notes, and which pages it's reading."""
+        out = []
+        if ev.get('type') != 'assistant':
+            return out
+        for b in (ev.get('message') or {}).get('content') or []:
+            if not isinstance(b, dict):
+                continue
+            text = ''
+            if b.get('type') in ('text', 'thinking'):
+                text = str(b.get('text') or b.get('thinking') or '').strip()
+                if text.startswith('{') or '"red_flags"' in text:     # the final review itself, not a note
+                    continue
+                text = re.split(r'(?<=[.!?])\s|\n', text, maxsplit=1)[0]
+            elif b.get('type') == 'tool_use' and b.get('name') == 'Read':
+                pages = str((b.get('input') or {}).get('pages') or '').strip()
+                text = f'Reading pages {pages.replace("-", "\u2013")}' if pages else 'Opening the PDF'
+            text = re.sub(r'[\x00-\x1f]+', ' ', text).strip()
+            if text:
+                out.append(text[:200] + ('\u2026' if len(text) > 200 else ''))
+        return out
 
     def parse(self, out):
         """Claude Code's JSON envelope -> the review (a dict of plain text and lists), or (None, why)."""
