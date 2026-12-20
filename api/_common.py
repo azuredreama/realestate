@@ -136,7 +136,7 @@ def put_csv(ds, text):
 # ---------- sign-in ----------
 
 def _secret():
-    s = os.environ.get('SESSION_SECRET')
+    s = (os.environ.get('SESSION_SECRET') or '').strip()
     if not s:
         if os.environ.get('VERCEL'):
             raise RuntimeError('SESSION_SECRET is not set.')
@@ -199,8 +199,8 @@ class Base(BaseHTTPRequestHandler):
         return valid_session(self.cookie(COOKIE))
 
     def token_ok(self, env_name):
-        want = os.environ.get(env_name)
-        got = (self.headers.get('Authorization') or '')
+        want = (os.environ.get(env_name) or '').strip()   # tolerate a stray space or line break from pasting
+        got = (self.headers.get('Authorization') or '').strip()
         return bool(want) and hmac.compare_digest(got, 'Bearer ' + want)
 
     def same_origin(self):

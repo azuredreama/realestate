@@ -15,7 +15,7 @@ class handler(Base):
         self.send(200, {'signed_in': self.signed_in()})
 
     def post(self):
-        want = os.environ.get('APP_PASSCODE', '')
+        want = os.environ.get('APP_PASSCODE', '').strip()
         if not want:
             return self.send(503, {'error': 'Sign-in is not set up yet (APP_PASSCODE).'})
         db, ip_key = store(), 'fail:' + self.ip()
