@@ -12,6 +12,9 @@ POST {action: 'retry', id}                                    queue it again (th
 POST {action: 'delete', id}                                   remove the review, its chat and any stored pieces
 POST {action: 'ask', id, text}                                a question about a finished review; announced on
                                                               S32_ASK for the listener, which answers with Claude Code
+GET  ?pdf=ID&n=K                                              -> {data, parts}: piece K of a finished review's PDF
+                                                              (base64; the page joins them, as one response can't
+                                                              carry a large PDF)
 GET  ?chat=ID                                                 -> {messages, state}: the review's chat so far, and what
                                                               the listener is doing (idle / waiting / thinking + notes)
 
@@ -50,10 +53,20 @@ class handler(Base):
     def get(self):
         if not self.signed_in():
             return self.send(401, {'error': 'sign in'})
+        db = store()
+        if self.q('pdf'):
+            rid, n = self.q('pdf'), self.q('n') or '0'
+            if not re.fullmatch(r's[0-9a-f]{16}', rid) or not re.fullmatch(r'\d{1,2}', n):
+                return self.send(400, {'error': 'bad request'})
+            raw = db.cmd('HGET', 'rows:' + S32, rid)
+            parts = int((json.loads(raw) if raw else {}).get('pdf_parts') or 0)
+            data = db.cmd('GET', f's32:pdf:{rid}:{int(n)}') if int(n) < parts else None
+            if not data:
+                return self.send(404, {'error': 'The PDF for this review is not stored.'})
+            return self.send(200, {'data': data, 'parts': parts}, headers=[('Cache-Control', 'private, max-age=86400')])
         rid = self.q('chat')
         if not re.fullmatch(r's[0-9a-f]{16}', rid):
             return self.send(400, {'error': 'bad request'})
-        db = store()
         msgs = []
         for x in db.cmd('LRANGE', f's32:chat:{rid}', 0, -1) or []:
             try:

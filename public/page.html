@@ -378,7 +378,18 @@
 .mt-s32-dlg-tabs { display: none; }
 .mt-s32-dlg-tabs button[aria-pressed="true"] { background: var(--mt-a); color: var(--color-panel); border-color: var(--mt-a); }
 .mt-s32-dlg-main { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(340px, 1fr); min-height: 0; }
-.mt-s32-dlg-rep { overflow: auto; padding: 4px 22px 22px; }
+.mt-s32-dlg-rep { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; }
+.mt-s32-view { display: flex; gap: 4px; padding: 10px 22px 8px; border-bottom: 1px solid var(--color-border-line); }
+.mt-s32-view button { all: unset; cursor: pointer; font-size: var(--cds-font-size-caption); font-weight: 600; padding: 6px 14px; border-radius: 999px; color: var(--color-fg-muted); }
+.mt-s32-view button[aria-pressed="true"] { background: var(--mt-a-soft); color: var(--mt-a); }
+.mt-s32-view button:hover { color: var(--color-fg); }
+.mt-s32-view button:focus-visible { outline: 2px solid var(--mt-a); }
+.mt-s32-pane { overflow: auto; padding: 14px 22px 22px; min-height: 0; }
+.mt-s32-pdf { padding: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; }
+.mt-s32-pdf iframe { width: 100%; height: 100%; border: 0; background: #fff; }
+.mt-s32-pdf .mt-s32-pdfbar { display: flex; gap: 14px; justify-content: flex-end; padding: 8px 22px; font-size: var(--cds-font-size-caption); border-top: 1px solid var(--color-border-line); }
+.mt-s32-pdf .mt-s32-pdfmsg { padding: 22px; color: var(--color-fg-muted); }
+.mt-s32-pane[hidden] { display: none; }
 .mt-s32-dlg-rep .mt-s32-body { padding: 0; }
 .mt-s32-chat { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-height: 0; border-left: 1px solid var(--color-border-line);
   background: color-mix(in srgb, var(--color-fg) 2.5%, transparent); }
@@ -411,7 +422,9 @@
   .mt-s32-dlg[open] { grid-template-rows: auto auto minmax(0, 1fr); }
   .mt-s32-dlg-tabs { display: flex; gap: 6px; padding: 8px 14px; border-bottom: 1px solid var(--color-border-line); }
   .mt-s32-dlg-main { grid-template-columns: 1fr; }
-  .mt-s32-dlg-main[data-tab="review"] .mt-s32-chat, .mt-s32-dlg-main[data-tab="chat"] .mt-s32-dlg-rep { display: none; }
+  .mt-s32-dlg-main[data-tab="review"] .mt-s32-chat, .mt-s32-dlg-main[data-tab="pdf"] .mt-s32-chat, .mt-s32-dlg-main[data-tab="chat"] .mt-s32-dlg-rep { display: none; }
+  .mt-s32-view { display: none; }   /* phones use the tabs above instead */
+  .mt-s32-dlg-rep { grid-template-rows: minmax(0, 1fr); }
   .mt-s32-chat { border-left: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .mt-s32-dlg[open], .mt-s32-msg.fresh { animation: none; } }
@@ -3259,10 +3272,10 @@ document.querySelectorAll('a[href="#notes"], a[href="#words"]').forEach((a) => a
 // Section 32 reviews: upload a PDF; the listener on the owner's PC has Claude review it; the report shows here.
 (() => {
   // This page needs runtime.js version 2 or later. A browser holding an older copy reloads once to get the new one.
-  if (!(window.MT_RUNTIME >= 3)) {
+  if (!(window.MT_RUNTIME >= 4)) {
     if (!sessionStorage.getItem('mt-reloaded')) { sessionStorage.setItem('mt-reloaded', '1'); location.reload(); return; }
   } else sessionStorage.removeItem('mt-reloaded');
-  if (!(window.MT_RUNTIME >= 3)) return;
+  if (!(window.MT_RUNTIME >= 4)) return;
   const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const day = (s) => (s ? mt.fmtDay(new Date(s)) : '');
   const progress = {};                   // upload progress, by where it was started ('home' or 'page')
@@ -3542,7 +3555,7 @@ document.querySelectorAll('a[href="#notes"], a[href="#words"]').forEach((a) => a
   const buildWindow = () => {
     dlg = mk('dialog', 'mt-s32-dlg');
     dlg.setAttribute('aria-label', 'Section 32 review');
-    dlg.addEventListener('close', () => { if (cur) clearTimeout(cur.timer); cur = null; });
+    dlg.addEventListener('close', () => { if (cur) { clearTimeout(cur.timer); if (cur.pdfUrl) URL.revokeObjectURL(cur.pdfUrl); } cur = null; });
     dlg.addEventListener('click', (ev) => { if (ev.target === dlg) dlg.close(); });   // a click on the dimmed backdrop
     (document.querySelector('.mt') || document.body).appendChild(dlg);   // inside the page, so it gets its colours
   };
@@ -3554,7 +3567,7 @@ document.querySelectorAll('a[href="#notes"], a[href="#words"]').forEach((a) => a
     if (!r) return;
     const homes = dash.data('watchlist').status === 'ok' ? dash.data('watchlist').data : [];
     const { rep, title, vico, main, tally } = summary(r, homes);
-    if (cur) clearTimeout(cur.timer);
+    if (cur) { clearTimeout(cur.timer); if (cur.pdfUrl) URL.revokeObjectURL(cur.pdfUrl); }
     cur = { id, chat: null, timer: null, seen: new Set(), sent: false };
     dlg.replaceChildren();
     dlg.setAttribute('aria-label', `Section 32 review: ${title}`);
@@ -3565,24 +3578,71 @@ document.querySelectorAll('a[href="#notes"], a[href="#words"]').forEach((a) => a
     // phones: one column at a time
     const tabs = mk('div', 'mt-s32-dlg-tabs');
     const area = mk('div', 'mt-s32-dlg-main'); area.dataset.tab = 'review';
-    [['review', 'The review'], ['chat', 'Ask Claude']].forEach(([k, t]) => {
-      const b = mk('button', `mt-pagebtn${k === 'review' ? ' is-on' : ''}`, t); b.type = 'button';
+    // the review or the PDF on the left (a switch on wide screens, tabs on phones), questions on the right
+    const left = mk('div', 'mt-s32-dlg-rep');
+    const view = mk('div', 'mt-s32-view'); view.setAttribute('role', 'group'); view.setAttribute('aria-label', 'Show');
+    const repPane = mk('div', 'mt-s32-pane');
+    const pdfPane = mk('div', 'mt-s32-pane mt-s32-pdf'); pdfPane.hidden = true;
+    const show = (k) => {
+      repPane.hidden = k === 'pdf'; pdfPane.hidden = k !== 'pdf';
+      view.querySelectorAll('button').forEach((o) => o.setAttribute('aria-pressed', String(o.dataset.k === k)));
+      tabs.querySelectorAll('button').forEach((o) => o.setAttribute('aria-pressed', String(o.dataset.k === k)));
+      area.dataset.tab = k;
+      if (k === 'pdf') loadPdf(r, pdfPane);
+    };
+    [['review', 'Review'], ['pdf', 'PDF']].forEach(([k, t]) => {
+      const b = mk('button', null, t); b.type = 'button'; b.dataset.k = k; b.setAttribute('aria-pressed', String(k === 'review'));
+      b.addEventListener('click', () => show(k)); view.appendChild(b);
+    });
+    [['review', 'Review'], ['pdf', 'PDF'], ['chat', 'Ask Claude']].forEach(([k, t]) => {
+      const b = mk('button', 'mt-pagebtn', t); b.type = 'button'; b.dataset.k = k;
       b.setAttribute('aria-pressed', String(k === 'review'));
-      b.addEventListener('click', () => { area.dataset.tab = k; tabs.querySelectorAll('button').forEach((o) => o.setAttribute('aria-pressed', String(o === b))); });
+      b.addEventListener('click', () => {
+        area.dataset.tab = k; if (k !== 'chat') show(k);
+        tabs.querySelectorAll('button').forEach((o) => o.setAttribute('aria-pressed', String(o === b)));
+      });
       tabs.appendChild(b);
     });
-    const left = mk('div', 'mt-s32-dlg-rep');
     const body = report(rep, r.notes);
     const foot = mk('div', 'mt-s32-foot');
     const del = mk('button', 'mt-s32-link', 'Delete this review'); del.type = 'button';
     del.addEventListener('click', async () => { await deleteReview(r, del); if (!dash.data('s32_reports').data.some((y) => y.id === id) || del.disabled) dlg.close(); });
     foot.appendChild(del); body.appendChild(foot);
-    left.appendChild(body);
+    repPane.appendChild(body);
+    left.append(view, repPane, pdfPane);
     area.append(left, chatPanel());
     dlg.append(head, tabs, area);
     if (!dlg.open) dlg.showModal();
-    left.scrollTop = 0;
+    repPane.scrollTop = 0;
     pollChat(0);
+  };
+
+  // the PDF itself, fetched in pieces the first time it's shown
+  const loadPdf = async (r, pane) => {
+    if (pane.dataset.loaded) return;
+    pane.dataset.loaded = '1';
+    const msg = (t) => pane.replaceChildren(mk('p', 'mt-s32-pdfmsg', t));
+    if (!r.pdf_parts) {
+      return msg(r.pdf_checked
+        ? 'The PDF for this review isn\u2019t stored, and the PC that runs the listener doesn\u2019t have a copy. Upload it again to see it here.'
+        : 'The PDF isn\u2019t stored yet. Your PC\u2019s listener adds it within a couple of minutes of being online.');
+    }
+    msg('Loading the PDF\u2026');
+    const id = cur && cur.id;
+    try {
+      const blob = await (await claude.use('db')).s32.pdf(r.id, r.pdf_parts);
+      if (!cur || cur.id !== id) return;
+      cur.pdfUrl = URL.createObjectURL(blob);
+      const fr = mk('iframe'); fr.src = cur.pdfUrl; fr.title = `Section 32 PDF: ${r.filename || ''}`;
+      const bar = mk('div', 'mt-s32-pdfbar');
+      const open = mk('a', null, 'Open in a new tab'); open.href = cur.pdfUrl; open.target = '_blank'; open.rel = 'noopener';
+      const dl = mk('a', null, 'Download'); dl.href = cur.pdfUrl; dl.download = r.filename || 'section32.pdf';
+      bar.append(open, dl);
+      pane.replaceChildren(fr, bar);
+    } catch (e) {
+      delete pane.dataset.loaded;
+      msg(`The PDF couldn\u2019t be loaded (${e.message}). Switch back to try again.`);
+    }
   };
 
   const chatPanel = () => {

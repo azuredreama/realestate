@@ -193,6 +193,19 @@
         const j = await r.json().catch(() => ({}));
         return r.ok ? j : { error: j.error || `HTTP ${r.status}` };
       },
+      // a finished review's PDF, joined from its stored pieces, as a Blob
+      pdf: async (id, parts) => {
+        const bytes = [];
+        for (let n = 0; n < parts; n++) {
+          const r = await fetch(`/api/s32?pdf=${encodeURIComponent(id)}&n=${n}`, { credentials: 'same-origin' });
+          if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `HTTP ${r.status}`);
+          const b = atob((await r.json()).data);
+          const a = new Uint8Array(b.length);
+          for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i);
+          bytes.push(a);
+        }
+        return new Blob(bytes, { type: 'application/pdf' });
+      },
       chat: async (id) => {
         const r = await fetch(`/api/s32?chat=${encodeURIComponent(id)}`, { credentials: 'same-origin', cache: 'no-store' });
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
@@ -244,7 +257,7 @@
   document.addEventListener('visibilitychange', checkChanges);
 
   // ---------- passcode screen, then the dashboard ----------
-  window.MT_RUNTIME = 3;     // raise when page.html starts needing something new from this file
+  window.MT_RUNTIME = 4;     // raise when page.html starts needing something new from this file
   const boot = async () => {
     const [d, page] = await Promise.all([
       fetch('/datasets.json', { cache: 'no-cache' }).then((r) => r.json()),

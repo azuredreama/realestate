@@ -567,15 +567,56 @@ class Reviewer:
                 'your final message must be ONLY the JSON object described at the start.')
 
     def finish(self, r, rid, row, report, secs, label):
-        """The review onto its row in the app (kept there for good); the uploaded pieces are no longer needed."""
+        """The review onto its row in the app (kept there for good), and the PDF kept with it so it can be viewed there."""
         row.update(status='done', report=report, error='', seconds=round(secs),
                    finished_at=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()))
+        self.keep_pdf(r, rid, row)
         self.save(r, rid, row)
-        for i in range(int(row.get('parts') or 0)):
-            r.delete(f's32:pdf:{rid}:{i}')
         log(f'Section 32 review {rid} done in {secs:.0f} s: {label}: {report.get("overall", "?")}, '
             f'{len(report.get("red_flags", []))} red, {len(report.get("amber_flags", []))} amber, '
             f'{len(report.get("green_flags", []))} green')
+
+    PDF_PIECE = 2_250_000     # bytes of PDF per stored piece (3 MB as base64, the size the app's upload uses)
+
+    def keep_pdf(self, r, rid, row):
+        """Keep the review's PDF in storage for good (the upload's pieces would expire), uploading it again from
+        this PC when they're gone. Sets row['pdf_parts']; leaves it out when there's no copy anywhere."""
+        parts = int(row.get('parts') or 0)
+        if parts and all(r.get(f's32:pdf:{rid}:{i}') is not None for i in range(parts)):
+            for i in range(parts):
+                r.persist(f's32:pdf:{rid}:{i}')
+            row['pdf_parts'] = parts
+            return True
+        folder = os.path.join(self.DIR, rid)
+        state = self.load_state(folder)
+        name = state.get('pdf') if state.get('pdf') and os.path.exists(os.path.join(folder, state['pdf'])) else next(
+            (f for f in (os.listdir(folder) if os.path.isdir(folder) else []) if f.lower().endswith('.pdf')), '')
+        if not name:
+            row.pop('pdf_parts', None)
+            return False
+        with open(os.path.join(folder, name), 'rb') as f:
+            pdf = f.read()
+        pieces = [pdf[i:i + self.PDF_PIECE] for i in range(0, len(pdf), self.PDF_PIECE)]
+        for i, c in enumerate(pieces):
+            r.set(f's32:pdf:{rid}:{i}', base64.b64encode(c).decode())
+        row.update(parts=len(pieces), pdf_parts=len(pieces))
+        log(f'Section 32 review {rid}: PDF stored for viewing ({len(pdf) / 1e6:.1f} MB, {len(pieces)} piece(s))')
+        return True
+
+    def keep_pdfs(self, r):
+        """Finished reviews from before PDFs were kept: store their PDF again from this PC, once."""
+        for rid, raw in (r.hgetall(S32_ROWS) or {}).items():
+            try:
+                row = json.loads(raw)
+            except ValueError:
+                continue
+            if row.get('status') == 'done' and 'pdf_parts' not in row and not row.get('pdf_checked'):
+                try:
+                    if not self.keep_pdf(r, rid, row):
+                        row['pdf_checked'] = True    # no copy on this PC: don't look again
+                    self.save(r, rid, row)
+                except Exception as e:
+                    log(f'Could not store the PDF for {rid}: {e}', 'WARN')
 
     @staticmethod
     def load_state(folder):
@@ -1062,6 +1103,7 @@ class Listener:
         if self.reviewer:
             self.reviewer.catch_up(r)
             self.reviewer.catch_up_chat(r)
+            self.reviewer.keep_pdfs(r)
         log('Listening for new homes... (Ctrl+C to stop)')
         last_ping = last_sweep = time.time()
         last_alive = 0
