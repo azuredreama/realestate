@@ -3091,6 +3091,10 @@ document.querySelectorAll('a[href="#notes"], a[href="#words"]').forEach((a) => a
 
 // Section 32 reviews: upload a PDF; the listener on the owner's PC has Claude review it; the report shows here.
 (() => {
+  // This page needs runtime.js version 2 or later. A browser holding an older copy reloads once to get the new one.
+  if (!(window.MT_RUNTIME >= 2)) {
+    if (!sessionStorage.getItem('mt-reloaded')) { sessionStorage.setItem('mt-reloaded', '1'); location.reload(); return; }
+  } else sessionStorage.removeItem('mt-reloaded');
   const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const day = (s) => (s ? mt.fmtDay(new Date(s)) : '');
   const progress = {};                   // upload progress, by where it was started ('home' or 'page')
@@ -3116,6 +3120,8 @@ document.querySelectorAll('a[href="#notes"], a[href="#words"]').forEach((a) => a
     btn.addEventListener('click', async () => {
       const f = file.files && file.files[0];
       if (!f) return say('Choose the Section 32 PDF first.');
+      const db0 = await claude.use('db');
+      if (!db0.s32) return say('The app has been updated. Reload this page (or close and reopen it), then upload again.');
       if (!/\.pdf$/i.test(f.name) || f.size > 40 * 1024 * 1024) return say('Choose a PDF of up to 40 MB.');
       const meta = where === 'home' ? { watch_id: mt.state.prop } : { address: addr.value.trim() };
       btn.disabled = true; say('');

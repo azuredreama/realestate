@@ -217,10 +217,11 @@
   document.addEventListener('visibilitychange', checkChanges);
 
   // ---------- passcode screen, then the dashboard ----------
+  window.MT_RUNTIME = 2;     // raise when page.html starts needing something new from this file
   const boot = async () => {
     const [d, page] = await Promise.all([
-      fetch('/datasets.json').then((r) => r.json()),
-      fetch('/page.html').then((r) => r.text()),
+      fetch('/datasets.json', { cache: 'no-cache' }).then((r) => r.json()),
+      fetch('/page.html', { cache: 'no-cache' }).then((r) => r.text()),
     ]);
     defs = d;
     document.getElementById('gate').hidden = true;
