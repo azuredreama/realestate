@@ -41,7 +41,7 @@ def settings():
             for line in f:
                 k, sep, v = line.strip().partition('=')
                 if sep and not k.startswith('#'):
-                    out[k.strip()] = v.strip().strip('"')
+                    out[k.strip()] = v.strip().strip('"').strip("'").strip()
     for k in ('REDIS_URL', 'RUN', 'RUN_EXISTING', 'OPEN_LINK'):
         out[k] = os.environ.get('MT_' + k) or out.get(k, '')
     if not out['REDIS_URL'].startswith('rediss://'):
