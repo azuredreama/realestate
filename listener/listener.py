@@ -20,7 +20,7 @@ listener.log.1): connecting, each announcement received, and each call to your c
 exact command line, the details it was given, how long it took, its exit code and everything it
 printed. Set VERBOSE=no in .env for a shorter log.
 """
-import json, os, re, subprocess, sys, time, traceback, webbrowser
+import json, os, re, shutil, subprocess, sys, time, traceback, webbrowser
 from urllib.parse import urlparse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -78,7 +78,20 @@ def settings():
     VERBOSE = out['VERBOSE'].lower() not in ('0', 'no', 'false')
     if not out['RUN'] and not out['OPEN_LINK']:
         sys.exit('Set RUN (a command to run for each new home) or OPEN_LINK=yes in listener/.env.')
+    out['RUN'], out['RUN_DIR'] = python_command(out['RUN'])
     return out
+
+
+def python_command(run):
+    """RUN=C:\\x\\script.py on its own would open the file with whatever Windows links .py files to
+    (often an editor), so put Python in front of it. It then runs in the script's own folder."""
+    m = re.match(r'^\s*(?:"([^"]+\.pyw?)"|(\S+\.pyw?))(?=\s|$)(.*)$', run, re.I)
+    if not m:
+        return run, HERE
+    script = m.group(1) or m.group(2)
+    full = script if os.path.isabs(script) else os.path.join(HERE, script)
+    py = shutil.which('python') or shutil.which('py') or sys.executable
+    return f'"{py}" "{script}"{m.group(3)}', os.path.dirname(full) or HERE
 
 
 def connect(url):
@@ -136,14 +149,14 @@ class Listener:
             return
         stdin = json.dumps(home)
         log(f'Calling your command: {self.cfg["RUN"]}')
-        debug(f'  working folder: {HERE}\n'
+        debug(f'  working folder: {self.cfg.get("RUN_DIR", HERE)}\n'
               + '\n'.join(f'  {k}={v}' for k, v in mt.items())
               + f'\n  input (JSON): {stdin}')
         t = time.time()
         try:
             p = subprocess.Popen(self.cfg['RUN'], shell=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                  stderr=subprocess.PIPE, text=True, encoding='utf-8', errors='replace',
-                                 env=dict(os.environ, **mt), cwd=HERE)
+                                 env=dict(os.environ, **mt), cwd=self.cfg.get('RUN_DIR', HERE))
             debug(f'  started, process id {p.pid}')
             try:
                 out, err = p.communicate(stdin, timeout=RUN_TIMEOUT)
