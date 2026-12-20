@@ -258,6 +258,55 @@
 .mt-s32-flags.green li { border-left-color: var(--color-ok, #2f7d32); }
 .mt-s32-flags b { display: block; }
 .mt-s32-flags .mt-small { display: block; margin-top: 2px; }
+/* review status: a coloured edge and badge for each state, with movement while it's in progress */
+.mt-s32-item { --st: var(--color-border-line); border-left: 5px solid var(--st); position: relative; overflow: hidden; }
+.mt-s32-st-uploading, .mt-s32-st-analysing { --st: var(--mt-a); }
+.mt-s32-st-queued { --st: var(--cds-chart-status-warning, #e0a100); }
+.mt-s32-st-failed { --st: var(--cds-chart-status-critical, #c62828); }
+.mt-s32-st-done.mt-s32-v-green { --st: var(--color-ok, #2f7d32); }
+.mt-s32-st-done.mt-s32-v-amber { --st: var(--cds-chart-status-warning, #e0a100); }
+.mt-s32-st-done.mt-s32-v-red { --st: var(--cds-chart-status-critical, #c62828); }
+.mt-s32-badge { display: inline-flex; align-items: center; gap: 7px; padding: 4px 12px 4px 10px; border-radius: 999px; font-weight: var(--cds-font-weight-medium);
+  color: var(--st); background: color-mix(in srgb, var(--st) 14%, transparent); border: 1px solid color-mix(in srgb, var(--st) 45%, transparent); white-space: nowrap; }
+.mt-s32-st-done .mt-s32-badge, .mt-s32-st-failed .mt-s32-badge { color: var(--color-panel); background: var(--st); border-color: var(--st); }
+.mt-s32-ico { width: 12px; height: 12px; border-radius: 50%; background: currentColor; flex: none; }
+.mt-s32-st-analysing .mt-s32-ico, .mt-s32-st-uploading .mt-s32-ico { background: none; border: 2px solid color-mix(in srgb, currentColor 30%, transparent); border-top-color: currentColor; animation: mt-s32-spin .9s linear infinite; }
+.mt-s32-st-queued .mt-s32-ico { animation: mt-s32-pulse 1.6s ease-in-out infinite; }
+.mt-s32-counts { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.mt-s32-count { font-size: var(--cds-font-size-caption); padding: 2px 9px; border-radius: 999px; border: 1px solid var(--color-border-line); }
+.mt-s32-count b { margin-right: 3px; }
+.mt-s32-count.red b { color: var(--cds-chart-status-critical, #c62828); }
+.mt-s32-count.amber b { color: var(--cds-chart-status-warning, #e0a100); }
+.mt-s32-count.green b { color: var(--color-ok, #2f7d32); }
+.mt-s32-meta { flex-basis: 100%; }
+.mt-s32-head > span:last-child { display: inline-flex; gap: 6px; }
+.mt-s32-err { flex-basis: 100%; color: var(--cds-chart-status-critical, #c62828); margin: 0; }
+/* steps: uploaded -> PC picked it up -> Claude reading -> ready */
+.mt-s32-steps { display: flex; gap: 0; list-style: none; padding: 0 12px 14px; margin: 0; counter-reset: st; }
+.mt-s32-steps li { flex: 1; position: relative; padding-top: 18px; font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); text-align: center; }
+.mt-s32-steps li::before { content: ''; position: absolute; top: 3px; left: calc(50% - 6px); width: 12px; height: 12px; border-radius: 50%; background: var(--color-border-line); z-index: 1; }
+.mt-s32-steps li::after { content: ''; position: absolute; top: 8px; left: calc(-50% + 6px); right: calc(50% + 6px); height: 2px; background: var(--color-border-line); }
+.mt-s32-steps li:first-child::after { display: none; }
+.mt-s32-steps li.done { color: var(--color-fg); }
+.mt-s32-steps li.done::before, .mt-s32-steps li.done::after, .mt-s32-steps li.now::after { background: var(--st); }
+.mt-s32-steps li.now { color: var(--st); font-weight: var(--cds-font-weight-medium); }
+.mt-s32-steps li.now::before { background: var(--st); box-shadow: 0 0 0 0 color-mix(in srgb, var(--st) 60%, transparent); animation: mt-s32-ring 1.6s ease-out infinite; }
+/* a moving bar along the bottom while it's being reviewed or uploaded */
+.mt-s32-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: color-mix(in srgb, var(--st) 18%, transparent); }
+.mt-s32-bar i { position: absolute; top: 0; bottom: 0; left: 0; background: var(--st); transition: width .3s; }
+.mt-s32-bar.busy i { width: 35%; animation: mt-s32-slide 1.8s ease-in-out infinite; }
+.mt-s32-new { animation: mt-s32-pop .7s ease-out; }
+.mt-s32-new .mt-s32-badge { animation: mt-s32-glow 1.4s ease-out 2; }
+@keyframes mt-s32-spin { to { transform: rotate(360deg); } }
+@keyframes mt-s32-pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .35; transform: scale(.7); } }
+@keyframes mt-s32-ring { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--st) 60%, transparent); } 100% { box-shadow: 0 0 0 10px transparent; } }
+@keyframes mt-s32-slide { 0% { left: -35%; } 100% { left: 100%; } }
+@keyframes mt-s32-pop { 0% { transform: scale(.98); } 50% { transform: scale(1.01); } 100% { transform: none; } }
+@keyframes mt-s32-glow { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--st) 70%, transparent); } 100% { box-shadow: 0 0 0 12px transparent; } }
+@media (prefers-reduced-motion: reduce) {
+  .mt-s32-ico, .mt-s32-steps li.now::before, .mt-s32-bar.busy i, .mt-s32-new, .mt-s32-new .mt-s32-badge { animation: none !important; }
+  .mt-s32-bar.busy i { width: 100%; opacity: .6; }
+}
 @media (prefers-reduced-motion: reduce) { .mt-pagebtn, .mt-btn, .mt-tile { transition: none; } }
 </style>
 
@@ -3100,6 +3149,13 @@ document.querySelectorAll('a[href="#notes"], a[href="#words"]').forEach((a) => a
   const progress = {};                   // upload progress, by where it was started ('home' or 'page')
   const open = new Set();                // reviews expanded on screen
   const LABEL = { green: 'Mostly fine', amber: 'Some things to check', red: 'Serious issues to look at' };
+  const lastStatus = new Map();          // review id -> status last drawn, to celebrate one that just finished
+  const ago = (iso) => { const m = Math.max(0, Math.round((Date.now() - new Date(iso)) / 60000)); return m < 1 ? 'just now' : m === 1 ? '1 min' : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`; };
+  // keep "reviewing for N min" current while anything is in progress
+  setInterval(() => {
+    const d = dash.data('s32_reports');
+    if (d.status === 'ok' && d.data.some((r) => r.status === 'queued' || r.status === 'analysing')) { dash.draw('s32-home'); dash.draw('s32-all'); }
+  }, 30000);
 
   // the upload control (built once; it's not redrawn so a chosen file isn't lost)
   const upForm = (where) => {
@@ -3188,22 +3244,34 @@ document.querySelectorAll('a[href="#notes"], a[href="#words"]').forEach((a) => a
   };
 
   const item = (r, homes) => {
-    const el = mk('div', 'mt-s32-item');
+    const el = mk('div', `mt-s32-item mt-s32-st-${r.status}${r.report && r.report.overall ? ` mt-s32-v-${r.report.overall}` : ''}`);
+    const was = lastStatus.get(r.id);
+    if (was && was !== 'done' && r.status === 'done') el.classList.add('mt-s32-new');
+    lastStatus.set(r.id, r.status);
     const head = mk('div', 'mt-s32-head'); head.tabIndex = 0; head.setAttribute('role', 'button');
     const rep = r.report || {};
     const w = r.watch_id && homes.find((h) => h.id === r.watch_id);
     const name = mk('span', 'mt-s32-name');
-    if (rep.overall) { const d = mk('span', `mt-s32-dot mt-s32-${rep.overall}`); d.title = LABEL[rep.overall]; name.appendChild(d); }
     name.appendChild(document.createTextNode(rep.property || r.address || (w ? mt.homeLabel(w) : '') || r.filename || 'Section 32'));
     head.appendChild(name);
-    const status = {
-      uploading: 'Uploading\u2026',
-      queued: 'Waiting for the listener PC to review it',
-      analysing: 'Being reviewed now (usually 5 to 15 minutes)',
-      failed: `Couldn't be reviewed: ${r.error || 'unknown problem'}`,
-      done: rep.overall ? `${LABEL[rep.overall]}: ${(rep.red_flags || []).length} red, ${(rep.amber_flags || []).length} to check, ${(rep.green_flags || []).length} good` : 'Reviewed',
-    }[r.status] || r.status;
-    head.appendChild(mk('span', 'mt-small', `${status} \u00b7 ${r.filename || ''} \u00b7 uploaded ${day(r.uploaded_at)}`));
+    const badge = mk('span', 'mt-s32-badge');
+    badge.setAttribute('role', 'status');
+    badge.append(mk('span', 'mt-s32-ico'), document.createTextNode({
+      uploading: 'Uploading',
+      queued: 'Waiting for the PC',
+      analysing: `Reviewing \u00b7 ${ago(r.started_at || r.uploaded_at)}`,
+      failed: "Couldn't be reviewed",
+      done: LABEL[rep.overall] || 'Reviewed',
+    }[r.status] || r.status));
+    head.appendChild(badge);
+    if (r.status === 'done') {
+      const counts = mk('span', 'mt-s32-counts');
+      [['red', rep.red_flags, 'red flag', 'red flags'], ['amber', rep.amber_flags, 'to check', 'to check'], ['green', rep.green_flags, 'good sign', 'good signs']]
+        .forEach(([c, l, one, many]) => { const n = (l || []).length; const x = mk('span', `mt-s32-count ${c}`); x.append(mk('b', null, String(n)), document.createTextNode(n === 1 ? one : many)); counts.appendChild(x); });
+      head.appendChild(counts);
+    }
+    head.appendChild(mk('span', 'mt-small mt-s32-meta', `${r.filename || ''} \u00b7 uploaded ${day(r.uploaded_at)}${r.status === 'done' ? ' \u00b7 click to open the review' : ''}`));
+    if (r.status === 'failed') head.appendChild(mk('p', 'mt-small mt-s32-err', r.error || 'Unknown problem.'));
     const act = mk('span');
     if (r.status === 'failed') {
       const b = mk('button', 'mt-btn', 'Try again'); b.type = 'button';
@@ -3220,6 +3288,13 @@ document.querySelectorAll('a[href="#notes"], a[href="#words"]').forEach((a) => a
     act.appendChild(del);
     head.appendChild(act);
     el.appendChild(head);
+    if (['uploading', 'queued', 'analysing'].includes(r.status)) {
+      const at = { uploading: 0, queued: 1, analysing: 2 }[r.status];
+      const steps = mk('ol', 'mt-s32-steps');
+      ['Uploaded', 'PC picks it up', 'Claude reads it (5\u201315 min)', 'Review ready'].forEach((t, i) => steps.appendChild(mk('li', i < at ? 'done' : i === at ? 'now' : '', t)));
+      el.appendChild(steps);
+      if (r.status !== 'queued') { const bar = mk('div', 'mt-s32-bar busy'); bar.appendChild(mk('i')); el.appendChild(bar); }
+    }
     if (r.status === 'done') {
       const body = report(rep); body.hidden = !open.has(r.id); el.appendChild(body);
       const toggle = () => { if (open.has(r.id)) open.delete(r.id); else open.add(r.id); body.hidden = !open.has(r.id); };
@@ -3233,7 +3308,17 @@ document.querySelectorAll('a[href="#notes"], a[href="#words"]').forEach((a) => a
   const list = (el, rows, where, empty) => {
     el.replaceChildren();
     const homes = dash.data('watchlist').status === 'ok' ? dash.data('watchlist').data : [];
-    if (progress[where]) el.appendChild(mk('p', 'mt-note', `Uploading ${progress[where].name}: ${Math.round(progress[where].pct * 100)}%`));
+    if (progress[where]) {
+      const pct = Math.round(progress[where].pct * 100);
+      const box = mk('div', 'mt-s32-item mt-s32-st-uploading');
+      const head = mk('div', 'mt-s32-head');
+      const badge = mk('span', 'mt-s32-badge'); badge.setAttribute('role', 'status');
+      badge.append(mk('span', 'mt-s32-ico'), document.createTextNode(`Uploading \u00b7 ${pct}%`));
+      head.append(mk('span', 'mt-s32-name', progress[where].name), badge);
+      const bar = mk('div', 'mt-s32-bar'); const fill = mk('i'); fill.style.width = `${Math.max(3, pct)}%`; bar.appendChild(fill);
+      box.append(head, bar);
+      el.appendChild(box);
+    }
     const sorted = [...rows].sort((a, b) => (String(a.uploaded_at) < String(b.uploaded_at) ? 1 : -1));
     if (!sorted.length && !progress[where]) el.appendChild(mk('p', 'mt-note', empty));
     sorted.forEach((r) => el.appendChild(item(r, homes)));
