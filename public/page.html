@@ -2507,6 +2507,8 @@ mt.lookingUp = (text) => {
   // The details' link goes to PropRadar, or to the listing they were saved from with the browser extension.
   mt.linkLabel = (u) => { const h = String(u).replace(/^https:\/\/(www\.)?/, '').split('/')[0]; return /propradar/.test(h) ? 'PropRadar page' : `Listing on ${h}`; };
   const title = (s) => String(s || '').toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase());
+  // The price guide or sold price saved with the extension or imported from saved pages, e.g. "Price guide $1.2M - $1.3M".
+  mt.priceNote = (r) => { const m = /(price guide .+|sold for .+)$/i.exec(String((r && r.message) || '')); return m ? m[1][0].toUpperCase() + m[1].slice(1) : ''; };
   // A home added by a realestate.com.au link has no street address until it's saved with the extension.
   mt.homeLabel = (r) => (r.address ? r.address + (r.suburb ? `, ${r.suburb}` : '') + (r.postcode ? ` ${r.postcode}` : '')
     : `Home on ${r.site || 'a listing site'}${r.suburb ? ` in ${r.suburb}` : ''} (address not known yet)`);
@@ -2642,6 +2644,7 @@ mt.lookingUp = (text) => {
     const u = (P && mt.safeUrl(P.propradar_url)) || mt.safeUrl(W0.url);
     if (u) { const a = mk('a', 'mt-small', mt.linkLabel(u)); a.href = u; a.target = '_blank'; a.rel = 'noopener noreferrer'; head.appendChild(a); }
     el.appendChild(head);
+    if (P && mt.priceNote(P)) el.appendChild(mk('p', 'mt-note', `${mt.priceNote(P)} (${String(P.message).split(';')[0]}).`));
     if (!W0.address) { el.appendChild(mk('p', 'mt-note', "This listing's link doesn't include the street address. Open the listing and save it with the browser extension, and its details will fill in.")); return; }
     el.appendChild(mt.sqmLinks(W0.postcode, `Its postcode (${String(W0.postcode).replace(/\D/g, '')}) on SQM Research, which only publishes by postcode: `));
     if (!R || R.status !== 'found') {
@@ -2773,6 +2776,7 @@ mt.lookingUp = (text) => {
         const u = mt.safeUrl(L.propradar_url);
         if (u) { const ln = document.createElement('a'); ln.href = u; ln.target = '_blank'; ln.rel = 'noopener noreferrer'; ln.textContent = mt.linkLabel(u); ln.className = 'mt-small'; home.appendChild(ln); }
         const s = cell(tr, ''); line(s, STATUS[L.listing_status] || title(L.listing_status) || '—', 'mt-wl-status');
+        if (mt.priceNote(L)) line(s, mt.priceNote(L), 'mt-small');
         const found = h.filter((x) => x.status === 'found');
         const runs = found.filter((x, i) => i === 0 || x.listing_status !== found[i - 1].listing_status);
         if (runs.length > 1) {

@@ -23,7 +23,7 @@ MAX_FAILS_GLOBAL = 30         # wrong passcodes from anywhere, per hour, before 
 
 # Collections the page may read and write, and the datasets that only the signed-in owner may read.
 COLLECTIONS = {'data/watch/properties', 'data/sales/rows'}
-PRIVATE_DATASETS = {'watchlist', 'my_sales', 'property_details', 'property_research', 'propradar_suburbs'}
+PRIVATE_DATASETS = {'watchlist', 'my_sales', 'property_details', 'property_research', 'propradar_suburbs', 'rea_suburb_stats'}
 DATASET_IDS = PRIVATE_DATASETS | {
     'attendance_signals', 'cash_rate', 'economy', 'events', 'housing_credit', 'melb_subregions',
     'melb_weekly', 'my_suburbs', 'predictions', 'reiv_suburbs', 'school_zone', 'suburb_approvals', 'vic_lending'}
@@ -72,8 +72,11 @@ class _FileStore:
                 out = 1 if ent else 0
             elif op == 'HSET':
                 h = ent['v'] if ent else {}
-                out = 0 if rest[0] in h else 1
-                h[rest[0]] = rest[1]; db[key] = {'v': h, 'exp': None}
+                out = 0
+                for f, v in zip(rest[::2], rest[1::2]):
+                    out += 0 if f in h else 1
+                    h[f] = v
+                db[key] = {'v': h, 'exp': None}
             elif op == 'PUBLISH':   # nobody listens locally; keep the last few so tests can see them
                 log = (db.get('published:' + key) or {'v': []})['v'] + [rest[0]]
                 db['published:' + key] = {'v': log[-20:], 'exp': None}; out = 0
@@ -131,6 +134,21 @@ def get_rows(coll):
 WATCH_ADDED = 'mt:watch:added'   # channel the PC listener (listener/listener.py) subscribes to
 
 
+def touch():
+    """Note that saved data changed, so open pages fetch it again (they check GET /api/session)."""
+    try:
+        store().cmd('SET', 'changed_at', f'{time.time():.3f}')
+    except Exception:
+        pass
+
+
+def changed_at():
+    try:
+        return store().cmd('GET', 'changed_at') or ''
+    except Exception:
+        return ''
+
+
 def announce_added(rid, data):
     """Tell anything listening that a home was added to the watchlist. Never fails the request."""
     try:
@@ -147,6 +165,7 @@ def get_csv(ds):
 def put_csv(ds, text):
     store().cmd('SET', 'csv:' + ds, text)
     store().cmd('SET', 'csvat:' + ds, time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()))
+    touch()
 
 
 # ---------- sign-in ----------

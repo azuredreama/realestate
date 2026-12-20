@@ -7,3 +7,4 @@ seed/
 data/
 listener/seen.json*
 listener/*.log
+listener/import_state.json

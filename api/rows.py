@@ -7,7 +7,7 @@ DELETE ?path=<collection>&id=<id>         remove one row
 """
 import json, os, re, secrets, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _common import Base, COLLECTIONS, announce_added, get_rows, store
+from _common import Base, COLLECTIONS, announce_added, get_rows, store, touch
 
 ID_RE = re.compile(r'^[A-Za-z0-9_.-]{1,120}$')
 MAX_ROW_BYTES = 20_000
@@ -51,6 +51,7 @@ class handler(Base):
             if body['path'] == 'data/watch/properties' and new == 1:
                 announce_added(rid, it['data'])
             saved.append(rid)
+        touch()
         self.send(200, {'saved': saved})
 
     def delete(self):
@@ -60,4 +61,5 @@ class handler(Base):
         if coll not in COLLECTIONS or not ID_RE.match(rid):
             return self.send(400, {'error': 'bad request'})
         store().cmd('HDEL', 'rows:' + coll, rid)
+        touch()
         self.send(200, {'deleted': rid})

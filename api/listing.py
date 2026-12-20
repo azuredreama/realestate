@@ -16,7 +16,7 @@ A new row is added only when something tracked changed, so the "for sale since .
 import csv, io, json, os, re, secrets, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from _common import Base, announce_added, get_rows, get_csv, put_csv, store
+from _common import Base, announce_added, get_rows, get_csv, put_csv, store, touch
 
 WL = 'data/watch/properties'
 COLS = ['watch_id', 'checked_at', 'changed_at', 'address_entered', 'postcode_entered', 'note',
@@ -128,6 +128,53 @@ def _zone(lat, lon, previous):
         return ''
 
 
+def load_details():
+    text = get_csv('property_details') or ''
+    return list(csv.DictReader(io.StringIO(text))) if text else []
+
+
+def save_details(rows):
+    out = io.StringIO()
+    w = csv.DictWriter(out, fieldnames=COLS, extrasaction='ignore', lineterminator='\r\n')
+    w.writeheader()
+    for r in sorted(rows, key=lambda r: (r.get('watch_id', ''), r.get('changed_at', ''))):
+        w.writerow(r)
+    put_csv('property_details', out.getvalue())
+
+
+def record_details(rows, wid, data, b, url, message, now, suburb='', postcode=''):
+    """Add a property_details row for watched home `wid` (or just refresh the last one if nothing tracked
+    changed). `b` holds property_type, bedrooms, bathrooms, parking, land_sqm, status, lat, lon."""
+    postcode = postcode or data.get('postcode', '')
+    mine = sorted([r for r in rows if r.get('watch_id') == wid and r.get('address_entered') == data['address']],
+                  key=lambda r: r.get('changed_at', ''))
+    last = next((r for r in reversed(mine) if r.get('status') == 'found'), None)
+    lat, lon = _num(b.get('lat'), -45, -9), _num(b.get('lon'), 110, 155)
+    new = {
+        'watch_id': wid, 'checked_at': now, 'changed_at': now,
+        'address_entered': data['address'], 'postcode_entered': data['postcode'], 'note': data.get('note', ''),
+        'status': 'found', 'property_id': (last or {}).get('property_id', ''),
+        'matched_address': f"{data['address']}, {suburb or data.get('suburb') or (last or {}).get('suburb', '')}, VIC, {postcode}".replace(', , ', ', '),
+        'suburb': suburb or data.get('suburb') or (last or {}).get('suburb', ''), 'postcode': postcode,
+        'property_type': _txt(b.get('property_type'), 30) or (last or {}).get('property_type', ''),
+        'bedrooms': _int(b.get('bedrooms'), 0, 30), 'bathrooms': _int(b.get('bathrooms'), 0, 30),
+        'parking': _int(b.get('parking'), 0, 30), 'land_sqm': _num(b.get('land_sqm'), 20, 200000),
+        'lat': lat or (last or {}).get('lat', ''), 'lon': lon or (last or {}).get('lon', ''),
+        'school_zone': _zone(lat, lon, (last or {}).get('school_zone', '')),
+        'listing_status': STATUS.get(_txt(b.get('status'), 20).lower(), (last or {}).get('listing_status', '')),
+        'propradar_url': url or (last or {}).get('propradar_url', ''),
+        'locked_fields': '', 'message': _txt(message, 300),
+    }
+    for f in ('bedrooms', 'bathrooms', 'parking', 'land_sqm'):   # keep earlier values the page didn't show
+        if not new[f] and last:
+            new[f] = last.get(f, '')
+    if last and all(str(last.get(f, '')) == str(new[f]) for f in TRACKED):
+        last.update(checked_at=now, message=new['message'])
+        return False, new
+    rows.append(new)
+    return True, new
+
+
 class handler(Base):
     def post(self):
         if not self.signed_in():
@@ -174,43 +221,12 @@ class handler(Base):
             wid, data = match['id'], match['data']
 
         # 2. record the details
-        text = get_csv('property_details') or ''
-        rows = list(csv.DictReader(io.StringIO(text))) if text else []
-        mine = sorted([r for r in rows if r.get('watch_id') == wid and r.get('address_entered') == data['address']],
-                      key=lambda r: r.get('changed_at', ''))
-        last = next((r for r in reversed(mine) if r.get('status') == 'found'), None)
-        lat, lon = _num(b.get('lat'), -45, -9), _num(b.get('lon'), 110, 155)
-        new = {
-            'watch_id': wid, 'checked_at': now, 'changed_at': now,
-            'address_entered': data['address'], 'postcode_entered': data['postcode'], 'note': data.get('note', ''),
-            'status': 'found', 'property_id': (last or {}).get('property_id', ''),
-            'matched_address': f"{data['address']}, {suburb or data.get('suburb') or (last or {}).get('suburb', '')}, VIC, {postcode}".replace(', , ', ', '), 'suburb': suburb or (last or {}).get('suburb', ''), 'postcode': postcode,
-            'property_type': _txt(b.get('property_type'), 30) or (last or {}).get('property_type', ''),
-            'bedrooms': _int(b.get('bedrooms'), 0, 30), 'bathrooms': _int(b.get('bathrooms'), 0, 30),
-            'parking': _int(b.get('parking'), 0, 30), 'land_sqm': _num(b.get('land_sqm'), 20, 200000),
-            'lat': lat or (last or {}).get('lat', ''), 'lon': lon or (last or {}).get('lon', ''),
-            'school_zone': _zone(lat, lon, (last or {}).get('school_zone', '')),
-            'listing_status': STATUS.get(_txt(b.get('status'), 20).lower(), (last or {}).get('listing_status', '')),
-            'propradar_url': url or (last or {}).get('propradar_url', ''),
-            'locked_fields': '', 'message': f"Saved from {host or 'a listing'} with the browser extension"
-                                             + (f"; price guide {_txt(b.get('price_text'), 60)}" if b.get('price_text') else ''),
-        }
-        # keep earlier values the page didn't show
-        for f in ('bedrooms', 'bathrooms', 'parking', 'land_sqm'):
-            if not new[f] and last:
-                new[f] = last.get(f, '')
-        if last and all(str(last.get(f, '')) == str(new[f]) for f in TRACKED):
-            last.update(checked_at=now, message=new['message'])
-            changed = False
-        else:
-            rows.append(new)
-            changed = True
-        out = io.StringIO()
-        w = csv.DictWriter(out, fieldnames=COLS, extrasaction='ignore', lineterminator='\r\n')
-        w.writeheader()
-        for r in sorted(rows, key=lambda r: (r.get('watch_id', ''), r.get('changed_at', ''))):
-            w.writerow(r)
-        put_csv('property_details', out.getvalue())
+        rows = load_details()
+        msg = f"Saved from {host or 'a listing'} with the browser extension" + (
+            f"; price guide {_txt(b.get('price_text'), 60)}" if b.get('price_text') else '')
+        changed, new = record_details(rows, wid, data, b, url, msg, now, suburb=suburb, postcode=postcode)
+        save_details(rows)
+        touch()
         self.send(200, {'watch_id': wid, 'added': added, 'changed': changed, 'address': data['address'],
                         'details': {f: new[f] for f in ('property_type', 'bedrooms', 'bathrooms', 'parking', 'land_sqm', 'listing_status')}})
 
@@ -228,4 +244,5 @@ class handler(Base):
         data = {**link, 'note': _txt(b.get('note'), 200), 'added_at': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}
         store().cmd('HSET', 'rows:' + WL, wid, json.dumps(data))
         announce_added(wid, data)
+        touch()
         self.send(200, {'watch_id': wid, 'added': True, **link})

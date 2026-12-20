@@ -171,6 +171,24 @@
   };
   window.claude = { use: async (name) => (name === 'db' && signedIn ? db : null) };
 
+  // ---------- new data from elsewhere (another person, the extension, an import from your PC) ----------
+  // While the page is in view, ask every 15 seconds whether anything was saved; if so, fetch again
+  // what's already on screen. Data already shown stays until the new copy arrives.
+  let lastChange = null;
+  const checkChanges = async () => {
+    if (!signedIn || document.hidden) return;
+    try {
+      const s = await fetch('/api/session', { credentials: 'same-origin' }).then((r) => r.json());
+      if (!s.signed_in || s.changed == null) return;
+      if (lastChange !== null && s.changed !== lastChange) {
+        for (const [id, st] of state) if (st.status !== 'loading') load(id);
+      }
+      lastChange = s.changed;
+    } catch {}
+  };
+  setInterval(checkChanges, 15000);
+  document.addEventListener('visibilitychange', checkChanges);
+
   // ---------- passcode screen, then the dashboard ----------
   const boot = async () => {
     const [d, page] = await Promise.all([
@@ -205,7 +223,7 @@
       location.reload();
     });
     const s = await fetch('/api/session', { credentials: 'same-origin' }).then((r) => r.json()).catch(() => ({ signed_in: false }));
-    if (s.signed_in) { signedIn = true; boot(); return; }
+    if (s.signed_in) { signedIn = true; lastChange = s.changed ?? null; boot(); return; }
     const gate = document.getElementById('gate'), form = document.getElementById('signin-form'), msg = document.getElementById('signin-msg');
     gate.hidden = false;
     form.elements.passcode.focus();

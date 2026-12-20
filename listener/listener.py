@@ -5,10 +5,16 @@ connection open to Upstash (it only connects out; nothing can reach in) and runs
 within about a second. When it starts, or after the connection drops, it also checks for homes
 added while it wasn't listening, so nothing is missed.
 
+It can also watch your HTML extractor's output folder (IMPORT_DIR): whenever collated.json there changes,
+it's uploaded to the app (APP_URL, signed in with APP_PASSCODE). Sold results and listings go into
+"Sales you've collected", homes on your watchlist get their details and price guide or sold price, and
+suburb figures are kept. Open pages show the new data within about 15 seconds.
+
 Setup: copy settings.example.txt to .env in this folder and fill it in. Then:
     python listener.py              keep listening (Ctrl+C to stop)
     python listener.py --once       only catch up on missed homes, then exit
     python listener.py --rerun ID   run your command again for one home
+    python listener.py --import     upload collated.json from IMPORT_DIR now, then exit
 
 Your command gets the home's details as JSON on its input, and as environment variables
 MT_ID, MT_URL (the listing link), MT_ADDRESS, MT_SUBURB and MT_POSTCODE. Treat them as plain
@@ -20,7 +26,7 @@ listener.log.1): connecting, each announcement received, and each call to your c
 exact command line, the details it was given, how long it took, its exit code and everything it
 printed. Set VERBOSE=no in .env for a shorter log.
 """
-import json, os, re, shutil, subprocess, sys, time, traceback, webbrowser
+import hashlib, json, os, re, shutil, subprocess, sys, time, traceback, urllib.error, urllib.request, webbrowser
 from urllib.parse import urlparse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -69,15 +75,21 @@ def settings():
                 k, sep, v = line.strip().partition('=')
                 if sep and not k.startswith('#'):
                     out[k.strip()] = v.strip().strip('"').strip("'").strip()
-    for k in ('REDIS_URL', 'RUN', 'RUN_EXISTING', 'OPEN_LINK', 'VERBOSE'):
+    for k in ('REDIS_URL', 'RUN', 'RUN_EXISTING', 'OPEN_LINK', 'VERBOSE', 'IMPORT_DIR', 'APP_URL', 'APP_PASSCODE'):
         out[k] = os.environ.get('MT_' + k) or out.get(k, '')
     if not out['REDIS_URL'].startswith('rediss://'):
         sys.exit('REDIS_URL is missing from listener/.env (it starts with rediss://). See settings.example.txt.')
     out['OPEN_LINK'] = out['OPEN_LINK'].lower() in ('1', 'yes', 'true')
     global VERBOSE
     VERBOSE = out['VERBOSE'].lower() not in ('0', 'no', 'false')
-    if not out['RUN'] and not out['OPEN_LINK']:
-        sys.exit('Set RUN (a command to run for each new home) or OPEN_LINK=yes in listener/.env.')
+    if not out['RUN'] and not out['OPEN_LINK'] and not out['IMPORT_DIR']:
+        sys.exit('Set RUN (a command to run for each new home), OPEN_LINK=yes or IMPORT_DIR in listener/.env.')
+    if out['IMPORT_DIR']:
+        out['APP_URL'] = out['APP_URL'].rstrip('/')
+        if not re.fullmatch(r'https://[a-z0-9.-]+|http://(127\.0\.0\.1|localhost)(:\d+)?', out['APP_URL']):
+            sys.exit('IMPORT_DIR is set, so APP_URL is needed: your app\'s address, e.g. https://realestate-rho-six.vercel.app')
+        if not out['APP_PASSCODE']:
+            sys.exit('IMPORT_DIR is set, so APP_PASSCODE is needed: the passcode you sign in to the app with.')
     out['RUN'], out['RUN_DIR'] = python_command(out['RUN'])
     return out
 
@@ -106,9 +118,133 @@ def connect(url):
     return r
 
 
+class Importer:
+    """Uploads IMPORT_DIR/collated.json to the app whenever it changes (and has finished being written)."""
+    FILE = 'collated.json'
+    STATE = os.path.join(HERE, 'import_state.json')
+    RETRY = 60
+
+    def __init__(self, cfg):
+        self.cfg, self.token = cfg, None
+        self.path = os.path.join(cfg['IMPORT_DIR'], self.FILE)
+        self.seen_stat, self.stable_since, self.failed_at = None, None, None
+        try:
+            with open(self.STATE, encoding='utf-8') as f:
+                self.state = json.load(f)
+        except (OSError, ValueError):
+            self.state = {}
+
+    def check(self):
+        """Cheap: called every couple of seconds."""
+        try:
+            st = os.stat(self.path)
+        except OSError:
+            if self.seen_stat is not False:
+                log(f'Waiting for {self.path} to appear', 'WARN' if self.seen_stat is None else 'INFO')
+            self.seen_stat = False
+            return
+        sig = (st.st_mtime_ns, st.st_size)
+        if sig != self.seen_stat:
+            if self.seen_stat not in (None, False):
+                debug(f'{self.FILE} changed ({st.st_size:,} bytes); waiting for it to finish being written')
+            self.seen_stat, self.stable_since = sig, time.time()
+            return
+        if self.stable_since is None or time.time() - self.stable_since < 2:
+            return
+        if self.failed_at and time.time() - self.failed_at < self.RETRY:
+            return
+        self.stable_since = None
+        self.upload()
+
+    def upload(self, force=False):
+        try:
+            with open(self.path, 'rb') as f:
+                raw = f.read()
+            data = json.loads(raw.decode('utf-8-sig'))
+        except (OSError, ValueError) as e:
+            log(f'Could not read {self.path}: {e}. Trying again when it changes.', 'WARN')
+            self.failed_at = None
+            return False
+        sha = hashlib.sha256(raw).hexdigest()
+        if sha == self.state.get('sha256') and not force:
+            debug(f'{self.FILE} is the same as the last upload ({self.state.get("uploaded_at")}), so it is not sent again')
+            self.failed_at = None
+            return True
+        # only what the app uses: no descriptions, agents or agencies
+        keep_p = ('address', 'street', 'suburb', 'postcode', 'property_type', 'bedrooms', 'bathrooms', 'car_spaces',
+                  'land_size', 'land_unit', 'events')
+        keep_e = ('listing_id', 'channel', 'section', 'status', 'url', 'price_text', 'price_min', 'price_max',
+                  'sold_date', 'sale_method_hint', 'source_file')
+        props = [{**{k: p.get(k) for k in keep_p if k != 'events'},
+                  'events': [{k: e.get(k) for k in keep_e} for e in p.get('events') or [] if isinstance(e, dict)]}
+                 for p in data.get('properties') or [] if isinstance(p, dict)]
+        body = json.dumps({'generated_at': data.get('generated_at'), 'sources': data.get('sources') or [],
+                           'suburbs': data.get('suburbs') or {}, 'properties': props}).encode()
+        n_ev = sum(len(p['events']) for p in props)
+        log(f'Uploading {self.FILE}: {len(props)} homes, {n_ev} sales and listings, '
+            f'{len(data.get("suburbs") or {})} suburbs ({len(body) / 1024:.0f} KB) to {self.cfg["APP_URL"]}')
+        t = time.time()
+        try:
+            res = self.post('/api/extracted', body)
+        except Exception as e:
+            self.failed_at = self.stable_since = time.time()
+            log(f'Upload failed ({e}); trying again in {self.RETRY}s', 'ERROR')
+            debug(traceback.format_exc().rstrip())
+            return False
+        self.failed_at = None
+        self.state = {'sha256': sha, 'uploaded_at': time.strftime('%Y-%m-%d %H:%M:%S'), 'result': res}
+        with open(self.STATE, 'w', encoding='utf-8') as f:
+            json.dump(self.state, f, indent=1)
+        log(f'Uploaded in {time.time() - t:.1f} s: {res.get("sales")} sales and listings '
+            f'({res.get("new_sales")} new), {res.get("suburb_rows")} suburb figures'
+            + (f', {res.get("skipped_without_address")} skipped without an address' if res.get('skipped_without_address') else ''))
+        for m in res.get('watchlist_matches') or []:
+            log(f'  Watched home {m.get("address")}: {"updated" if m.get("changed") else "no change"} ({m.get("latest")})')
+        if not res.get('watchlist_matches'):
+            log('  None of these homes is on your watchlist')
+        return True
+
+    def sign_in(self):
+        debug(f'Signing in to {self.cfg["APP_URL"]}')
+        r = self.request('/api/session', json.dumps({'passcode': self.cfg['APP_PASSCODE'], 'want_token': True}).encode(), auth=False)
+        self.token = r['token']
+
+    def post(self, path, body):
+        if not self.token:
+            self.sign_in()
+        try:
+            return self.request(path, body)
+        except urllib.error.HTTPError as e:
+            if e.code != 401:
+                raise
+            debug('Sign-in expired; signing in again')
+            self.sign_in()
+            return self.request(path, body)
+
+    def request(self, path, body, auth=True):
+        headers = {'Content-Type': 'application/json', 'User-Agent': 'tracker-listener'}
+        if auth:
+            headers['Authorization'] = 'Session ' + self.token
+        req = urllib.request.Request(self.cfg['APP_URL'] + path, data=body, headers=headers, method='POST')
+        try:
+            with urllib.request.urlopen(req, timeout=90) as r:
+                return json.load(r)
+        except urllib.error.HTTPError as e:
+            try:
+                why = json.load(e).get('error', '')
+            except Exception:
+                why = ''
+            if e.code == 401 and path == '/api/session':
+                raise RuntimeError(f'the app refused the passcode ({why or "HTTP 401"}); check APP_PASSCODE') from None
+            if e.code != 401:
+                raise RuntimeError(f'HTTP {e.code} {why}'.strip()) from None
+            raise
+
+
 class Listener:
     def __init__(self, cfg, client=None):
         self.cfg, self.client = cfg, client
+        self.importer = Importer(cfg) if cfg.get('IMPORT_DIR') else None
         self.first_run = not os.path.exists(SEEN_FILE)
         self.seen = set()
         if not self.first_run:
@@ -212,7 +348,9 @@ class Listener:
         log('Listening for new homes... (Ctrl+C to stop)')
         last_ping = time.time()
         while True:
-            m = p.get_message(timeout=30)
+            m = p.get_message(timeout=2)
+            if self.importer:
+                self.importer.check()
             if m and m.get('type') == 'message':
                 log(f'Announcement received: {m["data"]}')
                 try:
@@ -240,7 +378,10 @@ class Listener:
                 log(f'Connection lost ({type(e).__name__}: {e}); retrying in {wait}s', 'WARN')
                 debug(traceback.format_exc().rstrip())
                 self.client = None
-                time.sleep(wait)
+                for _ in range(wait // 2):     # keep watching the import folder while reconnecting
+                    time.sleep(2)
+                    if self.importer:
+                        self.importer.check()
                 wait = min(wait * 2, 120)
             else:
                 wait = 5
@@ -256,6 +397,8 @@ def main(argv):
           f'  RUN: {cfg["RUN"] or "(empty: no command)"}\n'
           f'  OPEN_LINK: {"yes" if cfg["OPEN_LINK"] else "no"}\n'
           f'  RUN_EXISTING: {cfg.get("RUN_EXISTING") or "no"}\n'
+          f'  IMPORT_DIR: {cfg.get("IMPORT_DIR") or "(not set: no uploads)"}\n'
+          + (f'  APP_URL: {cfg["APP_URL"]}\n' if cfg.get('IMPORT_DIR') else '') +
           f'  homes already handled: {len(lst.seen)}{" (first start)" if lst.first_run else ""}\n'
           f'  log file: {LOG_FILE}')
     if '--rerun' in argv:
@@ -264,6 +407,10 @@ def main(argv):
         if not r.hexists(WATCHLIST, rid):
             sys.exit(f'No home with id {rid} on the watchlist.')
         return lst.run(lst.home(r, rid))
+    if '--import' in argv:
+        if not lst.importer:
+            sys.exit('Set IMPORT_DIR, APP_URL and APP_PASSCODE in listener/.env first.')
+        return lst.importer.upload(force=True)
     if '--once' in argv:
         return lst.catch_up(connect(cfg['REDIS_URL']))
     lst.forever()

@@ -19,3 +19,8 @@ RUN_EXISTING=no
 
 # Detailed log (yes or no). The log is listener.log in this folder.
 VERBOSE=yes
+
+# Upload your HTML extractor's collated.json whenever it changes (leave IMPORT_DIR empty to turn this off).
+IMPORT_DIR=C:\dev\html-extractor\output
+APP_URL=https://realestate-rho-six.vercel.app
+APP_PASSCODE=
