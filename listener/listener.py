@@ -48,6 +48,7 @@ WATCHLIST = 'rows:data/watch/properties'
 S32_CHANNEL = 'mt:s32:added'
 S32_ROWS = 'rows:data/s32/reports'
 S32_ASK = 'mt:s32:ask'
+NO_WINDOW = getattr(subprocess, 'CREATE_NO_WINDOW', 0)   # Claude Code runs hidden, without a console window popping up
 SEEN_FILE = os.path.join(HERE, 'seen.json')
 LOG_FILE = os.path.join(HERE, 'listener.log')
 ALIVE_EVERY = 60        # seconds; tells the app this listener is running (shown on the page as "Your PC: online")
@@ -597,13 +598,13 @@ class Reviewer:
         is added to the review's notes (saved at most every 1.5 seconds) so the page can show them as it goes.
         Its session id is kept in state.json, so a stalled or interrupted review can carry on later.
         Returns (final result line or '', why it failed, deleted while running, stalled)."""
-        p = subprocess.Popen(cmd, cwd=folder, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        p = subprocess.Popen(cmd, cwd=folder, env=env, creationflags=NO_WINDOW, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                              stderr=subprocess.PIPE, text=True, encoding='utf-8', errors='replace')
         late, quiet, last_out = [], [], [time.time()]
 
         def kill():                   # the whole tree: Claude Code may have started helpers that hold its output open
             if os.name == 'nt':
-                subprocess.run(['taskkill', '/T', '/F', '/PID', str(p.pid)], capture_output=True)
+                subprocess.run(['taskkill', '/T', '/F', '/PID', str(p.pid)], capture_output=True, creationflags=NO_WINDOW)
             try:
                 p.kill()
             except OSError:
@@ -857,13 +858,13 @@ class Reviewer:
     def stream(self, cmd, prompt, folder, env, on_event, beat, stall):
         """Run Claude Code and hand each event to on_event; beat() every 15 s while it runs.
         Returns (final result line or '', why not, stalled)."""
-        p = subprocess.Popen(cmd, cwd=folder, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        p = subprocess.Popen(cmd, cwd=folder, env=env, creationflags=NO_WINDOW, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                              stderr=subprocess.PIPE, text=True, encoding='utf-8', errors='replace')
         last, quiet, done = [time.time()], [], threading.Event()
 
         def kill():
             if os.name == 'nt':
-                subprocess.run(['taskkill', '/T', '/F', '/PID', str(p.pid)], capture_output=True)
+                subprocess.run(['taskkill', '/T', '/F', '/PID', str(p.pid)], capture_output=True, creationflags=NO_WINDOW)
             try:
                 p.kill()
             except OSError:
