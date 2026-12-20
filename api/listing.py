@@ -1,4 +1,10 @@
-"""Save a home's listing details sent by the browser extension (signed in).
+"""Add a home by its listing link, or save a home's listing details sent by the browser extension (signed in).
+
+POST {url, note?, link_only: true}
+     Watch a home by its Domain, realestate.com.au or Homely link. The street address, suburb and
+     postcode are read from the link's own text (the page itself is never fetched). Domain and Homely
+     links include the address; realestate.com.au listing links only give the suburb, so the address
+     is filled in later, when the home is saved with the browser extension.
 
 POST {address, suburb, postcode, property_type, bedrooms, bathrooms, parking, land_sqm,
       price_text, status, url, site, lat, lon}
@@ -43,6 +49,61 @@ def _num(v, lo, hi):
     return f'{x:g}' if lo <= x <= hi else ''
 
 
+LINK_SITES = ('domain.com.au', 'realestate.com.au', 'homely.com.au')
+# Words that end a street name. Words that are also common in suburb names (Hill, Park, Glen, Vale...) are left
+# out, so "12 Park Street Box Hill" splits after "Street".
+STREET_TYPES = set('''street st road rd avenue ave av court ct crescent cres cr drive dr place pl parade pde lane ln
+    way close cl boulevard boulevarde bvd blvd terrace tce highway hwy circuit cct rise grove gr gve square sq walk
+    track mews esplanade esp glade gardens gdns chase loop crest vista link mall retreat outlook promenade prom
+    grange circle cir cove pathway quay wynd alley arcade bend brace brow concourse crossing dell entrance
+    junction landing lookout meander nook pocket ramble reach ridgeway spur trail'''.split())
+
+
+def _site(host):
+    return next((d for d in LINK_SITES if host == d or host.endswith('.' + d)), '')
+
+
+def parse_link(url):
+    """What a listing link's own text says: {url, site, listing_key, address, suburb, postcode}, or None."""
+    m = re.match(r'^https?://([^/?#]+)(/[^?#]*)?', str(url or '').strip(), re.I)
+    if not m:
+        return None
+    host, path = m.group(1).lower(), (m.group(2) or '/').rstrip('/')
+    site = _site(host)
+    if not site or len(path) < 3:
+        return None
+    clean = f'https://{host}{path}'
+    segs = [x for x in path.lower().split('/') if x]
+    out = {'url': clean, 'site': site, 'listing_key': f'{site}:{path.lower()}', 'address': '', 'suburb': '', 'postcode': ''}
+    ids = [x for x in re.findall(r'(?:^|-)(\d{5,})$', segs[-1])] if segs else []
+    if site == 'homely.com.au' and segs and segs[-1].isdigit():
+        ids = [segs[-1]]
+    if ids:
+        out['listing_key'] = f'{site}:{ids[0]}'
+    # an address slug: "3-12-smith-street-richmond-vic-3121" (Domain and Homely)
+    slug = next((x for x in segs if re.search(r'-vic-\d{4}(?:-\d+)?$', x)), '')
+    if slug:
+        mm = re.match(r'^(.*)-vic-(\d{4})', slug)
+        words, out['postcode'] = mm.group(1).split('-'), mm.group(2)
+        if words and words[0] in ('unit', 'apartment', 'apt', 'flat', 'shop', 'villa'):
+            words = words[1:]
+        nums = []
+        while words and re.match(r'^\d+[a-z]?$', words[0]) and len(nums) < 2:
+            nums.append(words.pop(0))
+        cut = next((i for i, w in enumerate(words) if w in STREET_TYPES and i > 0), None)
+        if nums and cut is not None:
+            street = ' '.join(words[:cut + 1]).title()
+            out['address'] = ('/'.join(nums) + ' ' + street)[:120]
+            out['suburb'] = ' '.join(words[cut + 1:]).title()[:60]
+        else:
+            out['suburb'] = ' '.join(words).title()[:60] if not nums else ''
+    # realestate.com.au listings: "property-house-vic-richmond-143456789" gives only the suburb
+    mm = re.match(r'^property-[a-z+]+-vic-([a-z+-]+?)-\d{5,}$', segs[-1]) if segs else None
+    if mm and not out['suburb']:
+        out['suburb'] = re.sub(r'[-+]', ' ', mm.group(1)).title()[:60]
+    return out
+
+
 def _key(address):
     """'3/12 Rangeview Grove, Balwyn North VIC 3104' and '3/12 Rangeview Gr' both give '3/12 rangeview'."""
     a = str(address).lower().strip()
@@ -72,6 +133,8 @@ class handler(Base):
         b = self.body_json()
         if not isinstance(b, dict):
             return self.send(400, {'error': 'bad request'})
+        if b.get('link_only'):
+            return self.watch_link(b)
         address = _txt(b.get('address'), 160)
         postcode = re.sub(r'\D', '', str(b.get('postcode') or ''))[:4]
         if not postcode:
@@ -89,11 +152,20 @@ class handler(Base):
         # 1. find the home on the watchlist, or add it
         db, now = store(), time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
         k = _key(street)
-        match = next((r for r in get_rows(WL) if str(r['data'].get('postcode')) == postcode and _key(r['data'].get('address', '')) == k), None)
+        rows_wl = get_rows(WL)
+        link = parse_link(url) if url else None
+        match = next((r for r in rows_wl if str(r['data'].get('postcode')) == postcode and _key(r['data'].get('address', '')) == k), None)
+        if match is None and link:
+            match = next((r for r in rows_wl if r['data'].get('listing_key') == link['listing_key']), None)
+            if match and not match['data'].get('address'):   # added by link without a street address: fill it in
+                match['data'].update(address=street[:120], postcode=postcode, suburb=suburb or match['data'].get('suburb', ''))
+                db.cmd('HSET', 'rows:' + WL, match['id'], json.dumps(match['data']))
         added = match is None
         if added:
             wid = 'w' + secrets.token_hex(8)
             data = {'address': street[:120], 'postcode': postcode, 'suburb': suburb, 'note': '', 'added_at': now}
+            if link:
+                data.update(url=link['url'], site=link['site'], listing_key=link['listing_key'])
             db.cmd('HSET', 'rows:' + WL, wid, json.dumps(data))
             announce_added(wid, data)
         else:
@@ -139,3 +211,19 @@ class handler(Base):
         put_csv('property_details', out.getvalue())
         self.send(200, {'watch_id': wid, 'added': added, 'changed': changed, 'address': data['address'],
                         'details': {f: new[f] for f in ('property_type', 'bedrooms', 'bathrooms', 'parking', 'land_sqm', 'listing_status')}})
+
+    def watch_link(self, b):
+        link = parse_link(b.get('url'))
+        if not link:
+            return self.send(400, {'error': 'Paste a link to a home on Domain, realestate.com.au or Homely.'})
+        rows = get_rows(WL)
+        k = _key(link['address']) if link['address'] else None
+        same = next((r for r in rows if r['data'].get('listing_key') == link['listing_key']
+                     or (k and str(r['data'].get('postcode')) == link['postcode'] and _key(r['data'].get('address', '')) == k)), None)
+        if same:
+            return self.send(200, {'watch_id': same['id'], 'added': False, **link})
+        wid = 'w' + secrets.token_hex(8)
+        data = {**link, 'note': _txt(b.get('note'), 200), 'added_at': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}
+        store().cmd('HSET', 'rows:' + WL, wid, json.dumps(data))
+        announce_added(wid, data)
+        self.send(200, {'watch_id': wid, 'added': True, **link})

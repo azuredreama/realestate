@@ -737,20 +737,20 @@
     <div class="mt-group" id="g-watched">
       <div class="mt-group-head">
         <h2 class="mt-gh">Watched properties</h2>
-        <p class="mt-sub">Homes you're keeping an eye on. Add an address, then click a home for its block, planning, flood, school zone and what's nearby.</p>
+        <p class="mt-sub">Homes you're keeping an eye on. Paste a listing link, then click a home for its block, planning, flood, school zone and what's nearby.</p>
       </div>
       <section id="watched" class="mt-card" data-embeddable>
         <h2>Your watchlist</h2>
-        <p class="mt-note">Add a home you want to keep an eye on. Within about 2 hours (checks run every 2 hours from 7am to 11pm) it's looked up on PropRadar (a property data service, free for a small number of lookups each month): its type, bedrooms, bathrooms, car spaces, land size, which school zone it's in, and whether it's for sale, withdrawn or sold. Prices and valuations need a paid PropRadar plan, so they aren't shown. PropRadar only holds homes that are for sale now or sold recently; a home that isn't on the market is searched again every 4 weeks, so you'll see when it's listed.</p>
+        <p class="mt-note">Add a home you want to keep an eye on by pasting its listing link from Domain, realestate.com.au or Homely. Within about 2 hours (checks run every 2 hours from 7am to 11pm) it's looked up on PropRadar (a property data service, free for a small number of lookups each month): its type, bedrooms, bathrooms, car spaces, land size, which school zone it's in, and whether it's for sale, withdrawn or sold. Prices and valuations need a paid PropRadar plan, so they aren't shown. PropRadar only holds homes that are for sale now or sold recently; a home that isn't on the market is searched again every 4 weeks, so you'll see when it's listed.</p>
         <form class="mt-wl-form" data-mt-wl novalidate>
-          <label class="mt-wl-field mt-wl-wide"><span class="mt-seg-label">Street address</span><input type="text" class="mt-input" name="address" maxlength="120" autocomplete="off" placeholder="e.g. 12 Smith Street"></label>
-          <label class="mt-wl-field"><span class="mt-seg-label">Postcode</span><input type="text" class="mt-input" name="postcode" maxlength="4" inputmode="numeric" autocomplete="off" placeholder="3104"></label>
-          <label class="mt-wl-field"><span class="mt-seg-label">Suburb (optional)</span><input type="text" class="mt-input" name="suburb" maxlength="60" autocomplete="off" placeholder="Balwyn North"></label>
+          <label class="mt-wl-field mt-wl-wide"><span class="mt-seg-label">Listing link (Domain, realestate.com.au or Homely)</span><input type="url" class="mt-input" name="url" maxlength="400" autocomplete="off" placeholder="https://www.domain.com.au/12-smith-street-richmond-vic-3121-2019283746"></label>
           <label class="mt-wl-field mt-wl-wide"><span class="mt-seg-label">Note (optional)</span><input type="text" class="mt-input" name="note" maxlength="200" autocomplete="off" placeholder="e.g. saw it at an open home"></label>
           <button type="submit" class="mt-btn mt-btn-primary">+ Add to watchlist</button>
         </form>
-        <p class="mt-note" data-mt-wl-msg="bad" hidden>Enter a street address and a 4-digit postcode.</p>
+        <p class="mt-note" data-mt-wl-msg="bad" hidden>Paste a link to a home on Domain, realestate.com.au or Homely.</p>
         <p class="mt-note" data-mt-wl-msg="saved" hidden>Added. It's now being looked up: see its row below for when the details will be ready.</p>
+        <p class="mt-note" data-mt-wl-msg="noaddr" hidden>Added. realestate.com.au links don't include the street address, so its details will fill in once the home is saved with the browser extension.</p>
+        <p class="mt-note" data-mt-wl-msg="dupe" hidden>That home is already on your watchlist.</p>
         <p class="mt-note" data-mt-wl-msg="unsaved" hidden>That wasn't saved. Only editors of this dashboard can change the watchlist.</p>
         <div class="mt-table-wrap">
           <table class="mt-table" data-source="watchlist" data-row-key="id">
@@ -2449,14 +2449,17 @@ mt.lookingUp = (text) => {
     form.addEventListener('submit', async (ev) => {
       ev.preventDefault();
       const f = (n) => (form.elements[n] ? String(form.elements[n].value || '').trim() : '');
-      const address = f('address').slice(0, 120), postcode = f('postcode').replace(/\D/g, '');
-      if (!address || postcode.length !== 4) { show('bad'); return; }
+      const url = f('url');
+      if (!/^https?:\/\/([a-z0-9-]+\.)*(domain|realestate|homely)\.com\.au\//i.test(url)) { show('bad'); return; }
       const btn = form.querySelector('button'); if (btn) btn.disabled = true;
       try {
         const db = await claude.use('db');
-        await db.collection(WL).add({ address, postcode, suburb: f('suburb').slice(0, 60), note: f('note').slice(0, 200), added_at: new Date().toISOString() });
-        ['address', 'postcode', 'suburb', 'note'].forEach((n) => { if (form.elements[n]) form.elements[n].value = ''; });
-        show('saved');
+        const r = await db.watchLink(url, f('note').slice(0, 200));
+        if (r.error) show('bad');
+        else {
+          ['url', 'note'].forEach((n) => { if (form.elements[n]) form.elements[n].value = ''; });
+          show(!r.added ? 'dupe' : r.address ? 'saved' : 'noaddr');
+        }
       } catch { show('unsaved'); }
       if (btn) btn.disabled = false;
     });
@@ -2469,6 +2472,9 @@ mt.lookingUp = (text) => {
   // The details' link goes to PropRadar, or to the listing they were saved from with the browser extension.
   mt.linkLabel = (u) => { const h = String(u).replace(/^https:\/\/(www\.)?/, '').split('/')[0]; return /propradar/.test(h) ? 'PropRadar page' : `Listing on ${h}`; };
   const title = (s) => String(s || '').toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase());
+  // A home added by a realestate.com.au link has no street address until it's saved with the extension.
+  mt.homeLabel = (r) => (r.address ? r.address + (r.suburb ? `, ${r.suburb}` : '') + (r.postcode ? ` ${r.postcode}` : '')
+    : `Home on ${r.site || 'a listing site'}${r.suburb ? ` in ${r.suburb}` : ''} (address not known yet)`);
   const selectProp = (id) => {
     mt.state.prop = id;
     const list = document.getElementById('watched'), view = document.getElementById('property-view');
@@ -2595,12 +2601,13 @@ mt.lookingUp = (text) => {
     const H = (dd.status === 'ok' ? dd.data : []).filter((r) => r.watch_id === W0.id && r.address_entered === W0.address).sort((a, b) => (a.changed_at < b.changed_at ? -1 : 1));
     const P = [...H].reverse().find((r) => r.status === 'found');
     const head = mk('div', 'mt-pd-head');
-    head.appendChild(mk('h3', null, R && R.vicmap_address ? title(R.vicmap_address).replace(/ (\d{4})$/, ' $1') : `${W0.address} ${W0.postcode}`));
+    head.appendChild(mk('h3', null, R && R.vicmap_address ? title(R.vicmap_address).replace(/ (\d{4})$/, ' $1') : mt.homeLabel(W0)));
     if (P) head.appendChild(mk('span', 'mt-badge' + (P.listing_status === 'on_market' ? ' mt-badge-on' : ''), STATUS[P.listing_status] || title(P.listing_status) || 'Status unknown'));
     if (R && R.council) head.appendChild(mk('span', 'mt-small', `${R.council} council`));
-    const u = P && mt.safeUrl(P.propradar_url);
+    const u = (P && mt.safeUrl(P.propradar_url)) || mt.safeUrl(W0.url);
     if (u) { const a = mk('a', 'mt-small', mt.linkLabel(u)); a.href = u; a.target = '_blank'; a.rel = 'noopener noreferrer'; head.appendChild(a); }
     el.appendChild(head);
+    if (!W0.address) { el.appendChild(mk('p', 'mt-note', "This listing's link doesn't include the street address. Open the listing and save it with the browser extension, and its details will fill in.")); return; }
     el.appendChild(mt.sqmLinks(W0.postcode, `Its postcode (${String(W0.postcode).replace(/\D/g, '')}) on SQM Research, which only publishes by postcode: `));
     if (!R || R.status !== 'found') {
       if (R) el.appendChild(mk('p', 'mt-note', R.message || 'This address could not be researched.'));
@@ -2702,17 +2709,22 @@ mt.lookingUp = (text) => {
     for (const r of rows) {
       const tr = document.createElement('tr'); tr.setAttribute('data-key', r.id);
       tr.className = 'mt-wl-row'; tr.tabIndex = 0; 
-      tr.setAttribute('aria-label', `Open the full breakdown for ${r.address}`);
+      tr.setAttribute('aria-label', `Open the full breakdown for ${mt.homeLabel(r)}`);
       tr.addEventListener('click', (ev) => { if (!ev.target.closest('button, a')) selectProp(r.id); });
       tr.addEventListener('keydown', (ev) => { if ((ev.key === 'Enter' || ev.key === ' ') && ev.target === tr) { ev.preventDefault(); selectProp(r.id); } });
       const h = [...(hist.get(r.id) || [])].filter((x) => x.address_entered === r.address).sort((a, b) => (a.changed_at < b.changed_at ? -1 : 1));
       const L = h[h.length - 1];
       const a = cell(tr, '');
-      line(a, r.address + (r.suburb ? `, ${r.suburb}` : '') + ` ${r.postcode}`);
+      line(a, mt.homeLabel(r));
+      const lu = mt.safeUrl(r.url);
+      if (lu) { const ln = document.createElement('a'); ln.href = lu; ln.target = '_blank'; ln.rel = 'noopener noreferrer'; ln.textContent = mt.linkLabel(lu); ln.className = 'mt-small'; a.appendChild(ln); }
       line(a, 'Open full breakdown ›', 'mt-wl-view');
       if (L && L.matched_address && !L.matched_address.toUpperCase().startsWith(String(r.address).toUpperCase() + ',')) line(a, 'Matched: ' + L.matched_address, 'mt-small');
       if (r.note) line(a, r.note, 'mt-small');
-      if (!L) {
+      if (!L && !r.address) {
+        cell(tr, '—'); cell(tr, '—');
+        cell(tr, 'Waiting for its address: open the listing and save it with the browser extension.', 'mt-small'); cell(tr, '—');
+      } else if (!L) {
         cell(tr, '—'); cell(tr, '—');
         cell(tr, '', 'mt-small').appendChild(mt.lookingUp(`Looking up… ready ${mt.nextCheck()}`)); cell(tr, '—');
       } else if (L.status !== 'found') {
@@ -2736,7 +2748,7 @@ mt.lookingUp = (text) => {
       }
       const rm = cell(tr, '');
       const b = document.createElement('button'); b.type = 'button'; b.className = 'mt-btn mt-btn-danger'; b.textContent = 'Remove';
-      b.setAttribute('aria-label', `Remove ${r.address} from the watchlist`);
+      b.setAttribute('aria-label', `Remove ${mt.homeLabel(r)} from the watchlist`);
       b.addEventListener('click', async () => {
         if (b.getAttribute('data-armed') !== '1') { b.setAttribute('data-armed', '1'); b.textContent = 'Click again to remove'; return; }
         b.disabled = true;

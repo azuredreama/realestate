@@ -11,10 +11,11 @@ Setup: copy settings.example.txt to .env in this folder and fill it in. Then:
     python listener.py --rerun ID   run your command again for one home
 
 Your command gets the home's details as JSON on its input, and as environment variables
-MT_ID, MT_ADDRESS, MT_SUBURB and MT_POSTCODE. Treat them as plain text: anyone with the
-passcode can type an address.
+MT_ID, MT_URL (the listing link), MT_ADDRESS, MT_SUBURB and MT_POSTCODE. Treat them as plain
+text: anyone with the passcode can add a home. With OPEN_LINK=yes the listing also opens in
+your web browser, so you can look at it (and save it with the browser extension).
 """
-import json, os, subprocess, sys, time
+import json, os, subprocess, sys, time, webbrowser
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CHANNEL = 'mt:watch:added'
@@ -41,12 +42,13 @@ def settings():
                 k, sep, v = line.strip().partition('=')
                 if sep and not k.startswith('#'):
                     out[k.strip()] = v.strip().strip('"')
-    for k in ('REDIS_URL', 'RUN', 'RUN_EXISTING'):
+    for k in ('REDIS_URL', 'RUN', 'RUN_EXISTING', 'OPEN_LINK'):
         out[k] = os.environ.get('MT_' + k) or out.get(k, '')
     if not out['REDIS_URL'].startswith('rediss://'):
         sys.exit('REDIS_URL is missing from listener/.env (it starts with rediss://). See settings.example.txt.')
-    if not out['RUN']:
-        sys.exit('RUN is missing from listener/.env: the command to run for each new home.')
+    out['OPEN_LINK'] = out['OPEN_LINK'].lower() in ('1', 'yes', 'true')
+    if not out['RUN'] and not out['OPEN_LINK']:
+        sys.exit('Set RUN (a command to run for each new home) or OPEN_LINK=yes in listener/.env.')
     return out
 
 
@@ -81,9 +83,16 @@ class Listener:
 
     def run(self, home):
         env = dict(os.environ, MT_ID=home['id'], **{'MT_' + k.upper(): str(home.get(k) or '')
-                                                     for k in ('address', 'suburb', 'postcode')})
-        label = f"{home.get('address', '')}, {home.get('suburb', '')} {home.get('postcode', '')}".strip(', ')
-        log(f'Running for {label} ({home["id"]})')
+                                                     for k in ('url', 'address', 'suburb', 'postcode')})
+        label = (f"{home['address']}, {home.get('suburb', '')} {home.get('postcode', '')}".strip(', ')
+                 if home.get('address') else home.get('url', '') or home.get('suburb', ''))
+        log(f'New home: {label} ({home["id"]})')
+        url = str(home.get('url') or '')
+        if self.cfg.get('OPEN_LINK') and url.startswith('https://'):
+            webbrowser.open(url)
+            log(f'  opened {url}')
+        if not self.cfg.get('RUN'):
+            return
         try:
             p = subprocess.run(self.cfg['RUN'], shell=True, input=json.dumps(home), text=True,
                                capture_output=True, env=env, cwd=HERE, timeout=RUN_TIMEOUT)

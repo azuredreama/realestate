@@ -6,7 +6,11 @@
 # (or KV_URL) line. Or in the Upstash console: the database > Connect > the rediss:// address.
 REDIS_URL=
 
-# The command to run for each new home. It runs in this folder.
+# Open each new home's listing in your web browser (yes or no).
+OPEN_LINK=yes
+
+# The command to run for each new home (leave empty to only open the link). It runs in this folder.
+# It gets the listing link in MT_URL, plus MT_ID, MT_ADDRESS, MT_SUBURB, MT_POSTCODE and all of it as JSON on its input.
 # Example: RUN=python "C:\Users\me\scripts\new_home.py"
 RUN=python example_script.py
 

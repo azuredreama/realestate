@@ -135,7 +135,7 @@ def announce_added(rid, data):
     """Tell anything listening that a home was added to the watchlist. Never fails the request."""
     try:
         store().cmd('PUBLISH', WATCH_ADDED, json.dumps(
-            {'id': rid, **{k: str(data.get(k) or '') for k in ('address', 'suburb', 'postcode')}}))
+            {'id': rid, **{k: str(data.get(k) or '') for k in ('address', 'suburb', 'postcode', 'url')}}))
     except Exception:
         pass
 

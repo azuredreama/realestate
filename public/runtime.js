@@ -152,6 +152,15 @@
       add: async (row) => { const r = await call('POST', '/api/rows', { path: coll, data: row }); changed(coll); if (coll === WATCH) lookupSoon(); return { id: r.saved[0] }; },
       doc: (id) => db.doc(`${coll}/${id}`),
     }),
+    // Add a home by its listing link; the server reads the address from the link's text.
+    watchLink: async (url, note) => {
+      const r = await fetch('/api/listing', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url, note, link_only: true }) });
+      const body = await r.json().catch(() => ({}));
+      if (r.status === 401 || r.status === 403 || r.status >= 500) throw new Error(`HTTP ${r.status}`);
+      if (body.added) { changed(WATCH); if (body.address) lookupSoon(); }
+      return body;
+    },
     doc: (path) => {
       const i = path.lastIndexOf('/'), coll = path.slice(0, i), id = path.slice(i + 1);
       return {
