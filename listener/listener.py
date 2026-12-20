@@ -205,7 +205,19 @@ class Importer:
             log(f'  Removed {len(res["duplicates_merged"])} duplicate watched home(s) added by link: {", ".join(res["duplicates_merged"])}')
         if not res.get('watchlist_matches'):
             log('  None of these homes is on your watchlist')
+        if res.get('need_research'):
+            self.research(len(res['need_research']))
         return True
+
+    def research(self, n):
+        """Watched homes whose address only just became known: ask the app to look up planning and map data now."""
+        log(f'  Looking up planning and map data for {n} watched home(s)')
+        t = time.time()
+        try:
+            out = self.post('/api/lookup', b'{}')
+            debug(f'  Lookup finished in {time.time() - t:.1f} s: {out}')
+        except Exception as e:   # e.g. another lookup already running; the morning check catches up
+            log(f'  Lookup not run now ({e}); the morning check will do it', 'WARN')
 
     def sign_in(self):
         debug(f'Signing in to {self.cfg["APP_URL"]}')

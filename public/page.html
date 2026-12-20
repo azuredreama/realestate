@@ -2718,7 +2718,17 @@ mt.lookingUp = (text) => {
     el.appendChild(mt.sqmLinks(W0.postcode, `Its postcode (${String(W0.postcode).replace(/\D/g, '')}) on SQM Research, which only publishes by postcode: `));
     if (!R || R.status !== 'found') {
       if (R) el.appendChild(mk('p', 'mt-note', R.message || 'This address could not be researched.'));
-      else { const p = mk('p', 'mt-note'); p.appendChild(mt.lookingUp(`Looking this home up. Its details will appear here ${mt.nextCheck()}, when the next check runs (every 2 hours, 7am to 11pm). You can leave the page: it fills in by itself.`)); el.appendChild(p); }
+      else { const p = mk('p', 'mt-note'); p.appendChild(mt.lookingUp(`Looking up this home's planning, flood, school zone and map data. It will appear here ${mt.nextCheck()}. You can leave the page: it fills in by itself.`)); el.appendChild(p); }
+      if (P) {   // what's already known about the home itself (from a saved page or PropRadar)
+        const facts = mk('div', 'mt-pd-facts');
+        const fact = (label, val, sub) => { const d = mk('div', 'mt-kpi'); d.append(mk('span', 'mt-kpi-label', label), mk('span', 'mt-kpi-val', val)); if (sub) d.appendChild(mk('span', 'mt-kpi-sub', sub)); facts.appendChild(d); };
+        const beds = [P.bedrooms && `${P.bedrooms} bed`, P.bathrooms && `${P.bathrooms} bath`, P.parking && `${P.parking} car`].filter(Boolean).join(' · ');
+        fact('The home', beds || '—', P.property_type || '');
+        fact('Land', P.land_sqm ? `${d3.format(',')(+P.land_sqm)} m²` : '—', P.land_sqm ? 'as the listing gives it' : '');
+        fact('Status', STATUS[P.listing_status] || title(P.listing_status) || '—', `as of ${day(P.changed_at)}`);
+        if (P.school_zone) fact('School zone (Year 7, 2027)', P.school_zone.replace(/ zone/g, ''), '');
+        el.appendChild(facts);
+      }
       return;
     }
     const grid = mk('div', 'mt-pd-grid');

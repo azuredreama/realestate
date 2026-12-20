@@ -159,7 +159,7 @@ class handler(Base):
         watch = get_rows(WL)
         by_addr = {(str(w['data'].get('postcode')), _key(w['data'].get('address', ''))): w for w in watch if w['data'].get('address')}
         by_link = {w['data']['listing_key']: w for w in watch if w['data'].get('listing_key')}
-        details, matched, merged = None, [], []
+        details, matched, merged, filled = None, [], [], []
         for p in body['properties'][:5000]:
             if not isinstance(p, dict) or not p.get('events'):
                 continue
@@ -185,6 +185,7 @@ class handler(Base):
                         w['data'].update(address=street, postcode=postcode, suburb=_txt(p.get('suburb'), 60) or w['data'].get('suburb', ''))
                         db.cmd('HSET', 'rows:' + WL, w['id'], json.dumps(w['data']))
                         by_addr[(postcode, _key(street))] = w
+                        filled.append(w['id'])
             if w is None or not w['data'].get('address'):
                 continue
             e = events[0]
@@ -216,6 +217,10 @@ class handler(Base):
             changed, _ = record_details(details, w['id'], w['data'], b, _url(e.get('url')), msg, now,
                                         suburb=_txt(p.get('suburb'), 60), postcode=postcode)
             matched.append({'watch_id': w['id'], 'address': w['data']['address'], 'changed': changed, 'latest': msg})
+        # homes with no planning and map research yet (e.g. added by link, address just found): the caller can run /api/lookup
+        text = get_csv('property_research') or ''
+        researched = {(r.get('watch_id'), r.get('address_entered')) for r in csv.DictReader(io.StringIO(text))} if text else set()
+        need_research = sorted({m['watch_id'] for m in matched if (m['watch_id'], m['address']) not in researched})
         if details is not None:
             save_details([r for r in details if r.get('watch_id') not in merged])
 
@@ -234,7 +239,8 @@ class handler(Base):
             put_csv('rea_suburb_stats', out.getvalue())
         touch()
         self.send(200, {'sales': len(sale_rows), 'new_sales': new_sales, 'skipped_without_address': skipped,
-                        'watchlist_matches': matched, 'duplicates_merged': merged, 'suburb_rows': len(suburb_rows)})
+                        'watchlist_matches': matched, 'duplicates_merged': merged, 'addresses_filled': filled,
+                        'need_research': need_research, 'suburb_rows': len(suburb_rows)})
 
     @staticmethod
     def suburb_rows(suburbs, sources, now):
