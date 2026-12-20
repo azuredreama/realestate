@@ -170,8 +170,13 @@ class handler(Base):
             if w is None:
                 for e in events:
                     link = parse_link(_url(e.get('url'))) if _url(e.get('url')) else None
-                    if link and link['listing_key'] in by_link:
-                        w = by_link[link['listing_key']]
+                    keys = [link['listing_key']] if link else []
+                    lid, site = re.sub(r'\D', '', str(e.get('listing_id') or '')), str(e.get('site') or '').lower()
+                    if lid and site in ('realestate.com.au', 'domain.com.au', 'homely.com.au'):
+                        keys.append(f'{site}:{lid}')     # the listing's own ID, in case the page link is wrong
+                    hit = next((k for k in keys if k in by_link), None)
+                    if hit:
+                        w = by_link[hit]
                         if not w['data'].get('address') and street and len(postcode) == 4:   # added by link: fill in the address
                             w['data'].update(address=street, postcode=postcode, suburb=_txt(p.get('suburb'), 60) or w['data'].get('suburb', ''))
                             db.cmd('HSET', 'rows:' + WL, w['id'], json.dumps(w['data']))
