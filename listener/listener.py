@@ -187,7 +187,7 @@ class Locator:
         url = self.WFS + urllib.parse.urlencode({'service': 'WFS', 'version': '2.0.0', 'request': 'GetFeature',
                                                  'outputFormat': 'application/json', 'srsName': 'EPSG:4326',
                                                  'typeNames': 'open-data-platform:address', 'count': 50, 'cql_filter': cql})
-        with urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'personal-market-tracker/1.0'}), timeout=30) as r:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'personal-market-tracker/1.0'}), timeout=15) as r:
             found = json.load(r).get('features', [])
         ok = [f for f in found if (f['properties'].get('house_suffix_1') or '') == p['suffix']
               and (p['unit'] is None or f['properties'].get('blg_unit_id_1') == p['unit'])] or found
@@ -202,8 +202,11 @@ class Locator:
     def fill(self, props):
         """Add latitude and longitude to homes that don't have them. Returns how many were looked up."""
         todo = [p for p in props if not (p.get('latitude') and p.get('longitude'))]
-        asked = 0
+        asked = fails = 0
         for p in todo:
+            if fails >= 3:            # Vicmap is down or slow: don't hold up the listener, try at the next upload
+                log('  Vicmap address lookups are failing, so map locations are skipped for now')
+                break
             street = str(p.get('street') or str(p.get('address') or '').split(',')[0])
             postcode = re.sub(r'\D', '', str(p.get('postcode') or ''))[:4]
             key = f'{postcode}|{street.upper().strip()}'
@@ -212,7 +215,9 @@ class Locator:
                     hit = self.lookup(street, postcode)
                 except Exception as e:
                     debug(f'  Address lookup failed for {street} {postcode}: {e}')
+                    fails += 1
                     continue          # not cached: tried again next upload
+                fails = 0
                 self.cache[key] = list(hit) if hit else None
                 asked += 1
             if self.cache[key]:
@@ -1199,6 +1204,8 @@ class Listener:
         self.cfg, self.client = cfg, client
         self.importer = Importer(cfg) if cfg.get('IMPORT_DIR') else None
         self.reviewer = Reviewer(cfg) if cfg.get('S32_REVIEW') else None
+        self.home_jobs = queue.Queue()
+        self.threads_started = False
         self.first_run = not os.path.exists(SEEN_FILE)
         self.seen = set()
         if not self.first_run:
@@ -1274,7 +1281,41 @@ class Listener:
             return
         self.seen.add(rid)
         self.save_seen()          # before running, so a crash never runs it twice
-        self.run(self.home(r, rid, fallback))
+        self.home_jobs.put((rid, fallback))   # your command can take minutes: it runs on its own thread
+
+    def work_homes(self):
+        while True:
+            rid, fallback = self.home_jobs.get()
+            try:
+                self.run(self.home(connect(self.cfg['REDIS_URL']), rid, fallback))
+            except Exception as e:
+                log(f'Home {rid} could not be handled ({type(e).__name__}: {e})', 'ERROR')
+                debug(traceback.format_exc().rstrip())
+
+    def work_imports(self):
+        """Watches the import folder on its own thread, so slow uploads or map lookups never hold anything up."""
+        while True:
+            try:
+                self.importer.check()
+            except Exception as e:
+                log(f'Import check failed ({type(e).__name__}: {e}); trying again shortly', 'WARN')
+                debug(traceback.format_exc().rstrip())
+                time.sleep(30)
+            time.sleep(2)
+
+    def work_alive(self):
+        """Tells the app this PC is online, on its own thread and connection, whatever else is busy."""
+        r = None
+        while True:
+            try:
+                r = r or connect(self.cfg['REDIS_URL'])
+                busy = bool(self.reviewer and (self.reviewer.pending or self.reviewer.asking))
+                r.set(ALIVE_KEY, json.dumps({'t': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), 'busy': busy,
+                                             'reviews': bool(self.reviewer)}), ex=ALIVE_EVERY * 3)
+            except Exception as e:
+                debug(f'Could not report online ({type(e).__name__}: {e})')
+                r = None
+            time.sleep(ALIVE_EVERY)
 
     def catch_up(self, r):
         ids = set(r.hkeys(WATCHLIST))
@@ -1306,11 +1347,9 @@ class Listener:
             self.reviewer.tr_jobs.put(1)
         log('Listening for new homes... (Ctrl+C to stop)')
         last_ping = last_sweep = time.time()
-        last_alive = 0
+
         while True:
             m = p.get_message(timeout=2)
-            if self.importer:
-                self.importer.check()
             if m and m.get('type') == 'message' and m.get('channel') == I18N_ASK:
                 debug('Wording to translate was added')
                 self.reviewer.tr_jobs.put(1)
@@ -1335,11 +1374,6 @@ class Listener:
                     log('That announcement was not a new home, so it was ignored', 'WARN')
             elif m:
                 debug(f'Storage message: {m}')
-            if time.time() - last_alive > ALIVE_EVERY:
-                last_alive = time.time()
-                busy = bool(self.reviewer and (self.reviewer.pending or self.reviewer.asking))
-                r.set(ALIVE_KEY, json.dumps({'t': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), 'busy': busy,
-                                             'reviews': bool(self.reviewer)}), ex=ALIVE_EVERY * 3)
             if self.reviewer and time.time() - last_sweep > SWEEP_EVERY:     # anything missed or left half done
                 last_sweep = time.time()
                 self.reviewer.catch_up(r)
@@ -1352,7 +1386,17 @@ class Listener:
                 last_ping = time.time()
                 debug(f'Connection check OK ({(last_ping - t) * 1000:.0f} ms); still listening')
 
+    def start_threads(self):
+        if self.threads_started:
+            return
+        self.threads_started = True
+        threading.Thread(target=self.work_homes, daemon=True).start()
+        threading.Thread(target=self.work_alive, daemon=True).start()
+        if self.importer:
+            threading.Thread(target=self.work_imports, daemon=True).start()
+
     def forever(self):
+        self.start_threads()
         wait = 5
         while True:
             try:
@@ -1368,10 +1412,7 @@ class Listener:
                 log(f'Connection lost ({type(e).__name__}: {e}); retrying in {wait}s', 'WARN')
                 debug(traceback.format_exc().rstrip())
                 self.client = None
-                for _ in range(wait // 2):     # keep watching the import folder while reconnecting
-                    time.sleep(2)
-                    if self.importer:
-                        self.importer.check()
+                time.sleep(wait)              # the import folder is still watched on its own thread
                 wait = min(wait * 2, 120)
             else:
                 wait = 5
