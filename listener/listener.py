@@ -15,7 +15,7 @@ MT_ID, MT_URL (the listing link), MT_ADDRESS, MT_SUBURB and MT_POSTCODE. Treat t
 text: anyone with the passcode can add a home. With OPEN_LINK=yes the listing also opens in
 your web browser, so you can look at it (and save it with the browser extension).
 """
-import json, os, subprocess, sys, time, webbrowser
+import json, os, re, subprocess, sys, time, webbrowser
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CHANNEL = 'mt:watch:added'
@@ -88,6 +88,8 @@ class Listener:
                  if home.get('address') else home.get('url', '') or home.get('suburb', ''))
         log(f'New home: {label} ({home["id"]})')
         url = str(home.get('url') or '')
+        if not re.fullmatch(r'https://[a-z0-9.-]+/[A-Za-z0-9/_.+-]*', url):
+            url = home['url'] = env['MT_URL'] = ''     # not a plain listing link: don't open or pass it on
         if self.cfg.get('OPEN_LINK') and url.startswith('https://'):
             webbrowser.open(url)
             log(f'  opened {url}')

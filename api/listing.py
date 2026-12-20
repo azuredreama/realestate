@@ -70,7 +70,9 @@ def parse_link(url):
         return None
     host, path = m.group(1).lower(), (m.group(2) or '/').rstrip('/')
     site = _site(host)
-    if not site or len(path) < 3:
+    # listing paths only use letters, digits and - _ . + / ; anything else (quotes, &, |, %) is refused,
+    # so the link is safe to hand to a command on the PC
+    if not site or len(path) < 3 or not re.fullmatch(r'[A-Za-z0-9/_.+-]+', path) or not re.fullmatch(r'[a-z0-9.-]+', host):
         return None
     clean = f'https://{host}{path}'
     segs = [x for x in path.lower().split('/') if x]
