@@ -186,10 +186,11 @@
         return done;
       },
       retry: async (id) => { await call('POST', '/api/s32', { action: 'retry', id }); changed('data/s32/reports'); },
+      redo: async (id) => { await call('POST', '/api/s32', { action: 'redo', id }); changed('data/s32/reports'); },
       remove: async (id) => { await call('POST', '/api/s32', { action: 'delete', id }); changed('data/s32/reports'); },
       // questions about a finished review; the listener answers them with Claude Code on the owner's PC
       ask: async (id, text) => {
-        const r = await fetch('/api/s32', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'ask', id, text }) });
+        const r = await fetch('/api/s32', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'ask', id, text, lang: window.MT_LANG || 'en' }) });
         const j = await r.json().catch(() => ({}));
         return r.ok ? j : { error: j.error || `HTTP ${r.status}` };
       },
@@ -257,13 +258,14 @@
   document.addEventListener('visibilitychange', checkChanges);
 
   // ---------- passcode screen, then the dashboard ----------
-  window.MT_RUNTIME = 4;     // raise when page.html starts needing something new from this file
+  window.MT_RUNTIME = 5;     // raise when page.html starts needing something new from this file
   const boot = async () => {
     const [d, page] = await Promise.all([
       fetch('/datasets.json', { cache: 'no-cache' }).then((r) => r.json()),
       fetch('/page.html', { cache: 'no-cache' }).then((r) => r.text()),
     ]);
     defs = d;
+    if (window.mtI18nStart) window.mtI18nStart();
     document.getElementById('gate').hidden = true;
     document.getElementById('app-bar').hidden = false;
     const root = document.getElementById('dash-root');
@@ -275,6 +277,14 @@
       old.replaceWith(el);
     }
     started = true;
+    // sticky bars stack under the top bar: keep their offsets in step with their real heights
+    const bar = document.getElementById('app-bar'), pages = root.querySelector('.mt-pages');
+    const heights = () => {
+      document.documentElement.style.setProperty('--app-bar-h', `${bar.offsetHeight}px`);
+      if (pages) document.documentElement.style.setProperty('--mt-pages-h', `${pages.offsetHeight}px`);
+    };
+    if (window.ResizeObserver) { const ro = new ResizeObserver(heights); ro.observe(bar); if (pages) ro.observe(pages); }
+    heights();
     if (window.mt) window.mt.nextCheck = DAILY;
     new MutationObserver((muts) => { if (muts.some((m) => m.attributeName === 'hidden')) schedule(); })
       .observe(root, { attributes: true, attributeFilter: ['hidden'], subtree: true });
@@ -286,6 +296,10 @@
   };
 
   const start = async () => {
+    if (window.mtLangSwitch) {
+      document.getElementById('signout').before(window.mtLangSwitch());
+      document.getElementById('signin-form').prepend(window.mtLangSwitch());
+    }
     document.getElementById('signout').addEventListener('click', async () => {
       await fetch('/api/session', { method: 'DELETE', credentials: 'same-origin' });
       location.reload();

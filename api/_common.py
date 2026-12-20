@@ -106,6 +106,18 @@ class _FileStore:
                     a, b = int(rest[0]), int(rest[1])
                     ent['v'] = ent['v'][a:] if b == -1 else ent['v'][a:b + 1]; db[key] = ent
                 out = 'OK'
+            elif op == 'SADD':
+                st = ent['v'] if ent else []
+                new = [m for m in dict.fromkeys(rest) if m not in st]
+                db[key] = {'v': st + new, 'exp': None}; out = len(new)
+            elif op == 'SREM':
+                st = ent['v'] if ent else []
+                out = sum(1 for m in rest if m in st)
+                db[key] = {'v': [m for m in st if m not in rest], 'exp': None}
+            elif op == 'SMEMBERS':
+                out = list(ent['v']) if ent else []
+            elif op == 'SCARD':
+                out = len(ent['v']) if ent else 0
             elif op == 'HGETALL':
                 h = ent['v'] if ent else {}
                 out = [x for k, v in h.items() for x in (k, v)]
@@ -116,7 +128,7 @@ class _FileStore:
                     db[key] = {'v': h, 'exp': None}
             else:
                 raise ValueError(op)
-            if op in ('GET', 'MGET', 'HGET', 'HGETALL', 'EXISTS', 'LRANGE'):
+            if op in ('GET', 'MGET', 'HGET', 'HGETALL', 'EXISTS', 'LRANGE', 'SMEMBERS', 'SCARD'):
                 return out                              # nothing changed: don't rewrite the file
             tmp = f'{self.path}.{os.getpid()}.tmp'      # write whole, then swap in, so readers never see half a file
             with open(tmp, 'w', encoding='utf-8') as f:
@@ -168,7 +180,9 @@ def get_rows(coll):
 
 WATCH_ADDED = 'mt:watch:added'   # channel the PC listener (listener/listener.py) subscribes to
 S32 = 'data/s32/reports'         # Section 32 reviews: one row per uploaded PDF
-S32_ASK = 'mt:s32:ask'           # a question about a finished review, for the listener to answer with Claude Code
+S32_ASK = 'mt:s32:ask'
+I18N_ASK = 'mt:i18n'                 # wording the page needs in another language; the listener translates it
+LANGS = ('ko',)                      # languages besides English           # a question about a finished review, for the listener to answer with Claude Code
 S32_ADDED = 'mt:s32:added'       # a Section 32 is uploaded and waiting for the PC listener to review it
 
 

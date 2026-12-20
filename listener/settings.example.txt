@@ -40,3 +40,5 @@ CLAUDE_CODE_OAUTH_TOKEN=
 CLAUDE_CMD=
 # Which model Claude Code uses for reviews (empty: Claude Code's default; e.g. opus or sonnet).
 S32_MODEL=
+# Which model translates the app, reviews and chat into Korean (empty: the same as S32_MODEL).
+I18N_MODEL=

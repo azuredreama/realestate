@@ -9,14 +9,17 @@ POST {action: 'start', filename, size, watch_id?, address?}  -> {id}
 POST {action: 'chunk', id, n, data}                          data: base64, at most CHUNK_B64 characters
 POST {action: 'done', id, parts}                             -> queued, announced
 POST {action: 'retry', id}                                    queue it again (the pieces must still be stored)
+POST {action: 'redo', id}                                     review a finished one again from scratch (its PDF is kept),
+                                                              clearing its chat
 POST {action: 'delete', id}                                   remove the review, its chat and any stored pieces
 POST {action: 'ask', id, text}                                a question about a finished review; announced on
                                                               S32_ASK for the listener, which answers with Claude Code
 GET  ?pdf=ID&n=K                                              -> {data, parts}: piece K of a finished review's PDF
                                                               (base64; the page joins them, as one response can't
                                                               carry a large PDF)
-GET  ?chat=ID                                                 -> {messages, state}: the review's chat so far, and what
-                                                              the listener is doing (idle / waiting / thinking + notes)
+GET  ?chat=ID                                                 -> {messages, state, tr}: the review's chat so far, what
+                                                              the listener is doing (idle / waiting / thinking + notes),
+                                                              and each message in the other language (by message id)
 
 The chat is a list (s32:chat:<id>) that the app and the listener only ever add to, so neither overwrites the
 other; s32:chatstate:<id> is the listener's progress on the current question.
@@ -77,7 +80,9 @@ class handler(Base):
             st = json.loads(db.cmd('GET', f's32:chatstate:{rid}') or '{}')
         except ValueError:
             st = {}
-        return self.send(200, {'messages': msgs, 'state': st}, headers=[('Cache-Control', 'no-store')])
+        flat = db.cmd('HGETALL', f's32:chattr:{rid}') or []      # each message in the other language
+        return self.send(200, {'messages': msgs, 'state': st, 'tr': dict(zip(flat[::2], flat[1::2]))},
+                         headers=[('Cache-Control', 'no-store')])
 
     def post(self):
         if not self.signed_in():
@@ -151,7 +156,8 @@ class handler(Base):
             if st.get('state') in ('waiting', 'thinking') and _secs_since(st.get('beat') or st.get('since')) < STALE:
                 return self.send(409, {'error': 'Claude is still answering the last question.'})
             qid = 'q' + secrets.token_hex(6)
-            db.cmd('RPUSH', f's32:chat:{rid}', json.dumps({'id': qid, 'role': 'user', 'text': text, 't': _now()}))
+            lang = b.get('lang') if b.get('lang') in ('en', 'ko') else 'en'
+            db.cmd('RPUSH', f's32:chat:{rid}', json.dumps({'id': qid, 'role': 'user', 'text': text, 't': _now(), 'lang': lang}))
             db.cmd('LTRIM', f's32:chat:{rid}', -200, -1)
             db.cmd('SET', f's32:chatstate:{rid}', json.dumps({'state': 'waiting', 'q': qid, 'since': _now()}))
             try:
@@ -160,9 +166,24 @@ class handler(Base):
                 pass
             return self.send(200, {'asked': qid})
 
+        if act == 'redo':                # review it again from scratch, with a fresh chat
+            if row.get('status') not in ('done', 'failed') or not row.get('pdf_parts'):
+                return self.send(400, {'error': 'This review can\u2019t be redone: its PDF isn\u2019t stored.'})
+            for k in ('s32:chat:', 's32:chatstate:', 's32:chattr:'):
+                db.cmd('DEL', k + rid)
+            row.update(status='queued', redo=True, queued_at=_now(), error='')
+            db.cmd('HSET', 'rows:' + S32, rid, json.dumps(row))
+            try:
+                db.cmd('PUBLISH', S32_ADDED, json.dumps({'id': rid}))
+            except Exception:
+                pass
+            touch()
+            return self.send(200, {'id': rid, 'status': 'queued'})
+
         if act == 'delete':
             db.cmd('DEL', f's32:chat:{rid}')
             db.cmd('DEL', f's32:chatstate:{rid}')
+            db.cmd('DEL', f's32:chattr:{rid}')
             known = int(row.get('parts') or 0)
             for i in range(known or 100):     # an unfinished upload: its pieces run from 0 until one is missing
                 if not db.cmd('DEL', f's32:pdf:{rid}:{i}') and not known:
