@@ -89,6 +89,18 @@ class _FileStore:
             elif op == 'PUBLISH':   # nobody listens locally; keep the last few so tests can see them
                 log = (db.get('published:' + key) or {'v': []})['v'] + [rest[0]]
                 db['published:' + key] = {'v': log[-20:], 'exp': None}; out = 0
+            elif op == 'RPUSH':
+                lst = (ent['v'] if ent else []) + list(rest)
+                db[key] = {'v': lst, 'exp': ent.get('exp') if ent else None}; out = len(lst)
+            elif op == 'LRANGE':
+                lst = ent['v'] if ent else []
+                a, b = int(rest[0]), int(rest[1])
+                out = lst[a:] if b == -1 else lst[a:b + 1]
+            elif op == 'LTRIM':
+                if ent:
+                    a, b = int(rest[0]), int(rest[1])
+                    ent['v'] = ent['v'][a:] if b == -1 else ent['v'][a:b + 1]; db[key] = ent
+                out = 'OK'
             elif op == 'HGETALL':
                 h = ent['v'] if ent else {}
                 out = [x for k, v in h.items() for x in (k, v)]
@@ -99,7 +111,7 @@ class _FileStore:
                     db[key] = {'v': h, 'exp': None}
             else:
                 raise ValueError(op)
-            if op in ('GET', 'HGET', 'HGETALL', 'EXISTS'):
+            if op in ('GET', 'HGET', 'HGETALL', 'EXISTS', 'LRANGE'):
                 return out                              # nothing changed: don't rewrite the file
             tmp = f'{self.path}.{os.getpid()}.tmp'      # write whole, then swap in, so readers never see half a file
             with open(tmp, 'w', encoding='utf-8') as f:
@@ -151,6 +163,7 @@ def get_rows(coll):
 
 WATCH_ADDED = 'mt:watch:added'   # channel the PC listener (listener/listener.py) subscribes to
 S32 = 'data/s32/reports'         # Section 32 reviews: one row per uploaded PDF
+S32_ASK = 'mt:s32:ask'           # a question about a finished review, for the listener to answer with Claude Code
 S32_ADDED = 'mt:s32:added'       # a Section 32 is uploaded and waiting for the PC listener to review it
 
 

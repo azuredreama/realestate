@@ -187,6 +187,17 @@
       },
       retry: async (id) => { await call('POST', '/api/s32', { action: 'retry', id }); changed('data/s32/reports'); },
       remove: async (id) => { await call('POST', '/api/s32', { action: 'delete', id }); changed('data/s32/reports'); },
+      // questions about a finished review; the listener answers them with Claude Code on the owner's PC
+      ask: async (id, text) => {
+        const r = await fetch('/api/s32', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'ask', id, text }) });
+        const j = await r.json().catch(() => ({}));
+        return r.ok ? j : { error: j.error || `HTTP ${r.status}` };
+      },
+      chat: async (id) => {
+        const r = await fetch(`/api/s32?chat=${encodeURIComponent(id)}`, { credentials: 'same-origin', cache: 'no-store' });
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return r.json();
+      },
     },
     doc: (path) => {
       const i = path.lastIndexOf('/'), coll = path.slice(0, i), id = path.slice(i + 1);
@@ -219,7 +230,7 @@
   document.addEventListener('visibilitychange', checkChanges);
 
   // ---------- passcode screen, then the dashboard ----------
-  window.MT_RUNTIME = 2;     // raise when page.html starts needing something new from this file
+  window.MT_RUNTIME = 3;     // raise when page.html starts needing something new from this file
   const boot = async () => {
     const [d, page] = await Promise.all([
       fetch('/datasets.json', { cache: 'no-cache' }).then((r) => r.json()),

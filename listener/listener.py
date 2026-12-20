@@ -47,6 +47,7 @@ CHANNEL = 'mt:watch:added'
 WATCHLIST = 'rows:data/watch/properties'
 S32_CHANNEL = 'mt:s32:added'
 S32_ROWS = 'rows:data/s32/reports'
+S32_ASK = 'mt:s32:ask'
 SEEN_FILE = os.path.join(HERE, 'seen.json')
 LOG_FILE = os.path.join(HERE, 'listener.log')
 SWEEP_EVERY = 120       # seconds; look again for Section 32 reviews waiting or left half done
@@ -376,7 +377,9 @@ class Reviewer:
         self.cfg = cfg
         self.jobs, self.pending = queue.Queue(), set()
         self.claude = self.find_claude()
+        self.asks, self.asking = queue.Queue(), set()
         threading.Thread(target=self.work, daemon=True).start()
+        threading.Thread(target=self.work_chat, daemon=True).start()     # questions don't wait behind a review
 
     def find_claude(self):
         """CLAUDE_CMD, else claude on PATH, else a standalone install, else the copy inside the Claude desktop
@@ -701,6 +704,205 @@ class Reviewer:
                 out.append(text[:200] + ('\u2026' if len(text) > 200 else ''))
         return out
 
+    # ---------- questions about a finished review, answered by Claude Code ----------
+    CHAT_PROMPT = os.path.join(HERE, 's32_chat_prompt.txt')
+    CHAT_STALL = 5 * 60
+
+    def ask(self, rid):
+        if rid not in self.asking:
+            self.asking.add(rid)
+            self.asks.put(rid)
+
+    def catch_up_chat(self, r):
+        """Questions asked while the listener was off, or left half answered."""
+        for rid, raw in (r.hgetall(S32_ROWS) or {}).items():
+            try:
+                if json.loads(raw).get('status') != 'done':
+                    continue
+                st = json.loads(r.get(f's32:chatstate:{rid}') or '{}')
+            except ValueError:
+                continue
+            if st.get('state') == 'waiting' or (st.get('state') == 'thinking' and rid not in self.asking):
+                self.ask(rid)
+
+    def work_chat(self):
+        while True:
+            rid = self.asks.get()
+            keep_awake(True)
+            try:
+                self.answer(rid)
+            except Exception as e:
+                log(f'Section 32 question for {rid} failed: {type(e).__name__}: {e}', 'ERROR')
+                debug(traceback.format_exc().rstrip())
+                try:
+                    r = connect(self.cfg['REDIS_URL'])
+                    self.chat_reply(r, rid, 'error', "Sorry, that question couldn't be answered. Try asking again.", '')
+                except Exception:
+                    pass
+            finally:
+                self.asking.discard(rid)
+                if self.asks.empty() and self.jobs.empty():
+                    keep_awake(False)
+
+    @staticmethod
+    def chat_reply(r, rid, role, text, qid):
+        r.rpush(f's32:chat:{rid}', json.dumps({'id': 'a' + hashlib.sha1(f'{qid}{time.time()}'.encode()).hexdigest()[:12],
+                                                'role': role, 'text': text, 'q': qid,
+                                                't': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}))
+        r.ltrim(f's32:chat:{rid}', -200, -1)
+        r.set(f's32:chatstate:{rid}', json.dumps({'state': 'idle'}))
+
+    def answer(self, rid):
+        r = connect(self.cfg['REDIS_URL'])
+        msgs = []
+        for x in r.lrange(f's32:chat:{rid}', 0, -1) or []:
+            try:
+                msgs.append(json.loads(x))
+            except ValueError:
+                pass
+        if not msgs or msgs[-1].get('role') != 'user':
+            r.set(f's32:chatstate:{rid}', json.dumps({'state': 'idle'}))
+            return
+        q = msgs[-1]
+        raw = r.hget(S32_ROWS, rid)
+        row = json.loads(raw) if raw else None
+        if not row or row.get('status') != 'done':
+            return self.chat_reply(r, rid, 'error', 'This review is no longer available.', q['id'])
+        self.claude = self.find_claude()
+        if not self.claude:
+            return self.chat_reply(r, rid, 'error', 'Claude Code is not installed on the PC that runs the listener.', q['id'])
+        folder = os.path.join(self.DIR, rid)
+        os.makedirs(folder, exist_ok=True)
+        state = self.load_state(folder)
+        pdf = state.get('pdf') if state.get('pdf') and os.path.exists(os.path.join(folder, state['pdf'])) else next(
+            (f for f in os.listdir(folder) if f.lower().endswith('.pdf')), '')
+        log(f'Section 32 question for {rid}: {q["text"][:200]}')
+
+        live = {'state': 'thinking', 'q': q['id'], 'since': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), 'notes': []}
+        lock = threading.Lock()
+
+        def put(note=None):
+            with lock:
+                if note:
+                    live['notes'] = (live['notes'] + [{'t': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), 'text': note}])[-12:]
+                live['beat'] = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
+                r.set(f's32:chatstate:{rid}', json.dumps(live))
+        put('Reading your question.')
+
+        for attempt in (1, 2):
+            sid = state.get('chat_session')
+            if sid:
+                prompt = (f'The buyer asks:\n<question>\n{q["text"]}\n</question>\n'
+                          'Same rules as before: answer only about this property and its documents, briefly, with page numbers.')
+            else:
+                with open(self.CHAT_PROMPT, encoding='utf-8') as f:
+                    tmpl = f.read()
+                earlier = [m for m in msgs[:-1] if m.get('role') in ('user', 'claude')][-10:]
+                history = ''.join(f'\n{"The buyer asked" if m["role"] == "user" else "You answered"}:\n{m["text"][:1500]}\n'
+                                  for m in earlier)
+                prompt = tmpl.format(
+                    pdf_line=(f'The PDF is in this folder: {pdf}. Read it (the pages parameter, up to 20 pages at a time) '
+                              'when the review alone does not answer the question.') if pdf
+                    else 'The PDF itself is not on this PC any more, so answer from your review and say so if more detail is needed.',
+                    review=json.dumps(row.get('report') or {}, ensure_ascii=False)[:60000],
+                    history=('\nThe conversation so far:' + history) if history else '',
+                    question=q['text'])
+                put('Looking over the review.' if not pdf else 'Looking over the review and the PDF.')
+            cmd = self.base_cmd() + (['--resume', sid] if sid else [])
+            if self.cfg.get('S32_MODEL'):
+                cmd += ['--model', self.cfg['S32_MODEL']]
+            env = dict(os.environ)
+            if self.cfg.get('CLAUDE_CODE_OAUTH_TOKEN'):
+                env['CLAUDE_CODE_OAUTH_TOKEN'] = self.cfg['CLAUDE_CODE_OAUTH_TOKEN']
+
+            def on_event(ev):
+                if ev.get('session_id') and ev['session_id'] != state.get('chat_session'):
+                    state['chat_session'] = ev['session_id']
+                    self.save_state(folder, state)
+                # a note is text written alongside a tool call; text on its own is the answer itself
+                blocks = ((ev.get('message') or {}).get('content') or []) if ev.get('type') == 'assistant' else []
+                if any(isinstance(b, dict) and b.get('type') == 'tool_use' for b in blocks):
+                    for n in self.notes_from(ev):
+                        put(n)
+            t = time.time()
+            final, why, stalled = self.stream(cmd, prompt, folder, env, on_event, put, self.CHAT_STALL)
+            text = ''
+            if final:
+                try:
+                    env_ = json.loads(final)
+                    text = str(env_.get('result') or '').strip()
+                    if env_.get('is_error'):
+                        why, text = 'Claude Code stopped: ' + text[:200], ''
+                except ValueError:
+                    why = 'Claude Code gave an answer that could not be read.'
+            if text:
+                self.chat_reply(r, rid, 'claude', text[:8000], q['id'])
+                with open(os.path.join(folder, 'chat.md'), 'a', encoding='utf-8') as f:
+                    f.write(f'\n## {time.strftime("%Y-%m-%d %H:%M")}\n**Q:** {q["text"]}\n\n{text}\n')
+                return log(f'Section 32 question for {rid} answered in {time.time() - t:.0f} s')
+            if sid and attempt == 1:          # the earlier chat session couldn't be carried on: start a new one
+                debug(f'  Could not carry on chat session {sid} ({why}); starting a new one')
+                state['chat_session'] = None
+                self.save_state(folder, state)
+                put('Starting a fresh conversation about this review.')
+                continue
+            break
+        if re.search(r'authenticat|oauth|log ?in|401', why or '', re.I):
+            why = "Claude Code on the listener PC isn't signed in (see CLAUDE_CODE_OAUTH_TOKEN in settings.example.txt)."
+        self.chat_reply(r, rid, 'error', f"Sorry, that couldn't be answered: {why or 'no answer came back.'} Try asking again.", q['id'])
+        log(f'Section 32 question for {rid} failed: {why}', 'ERROR')
+
+    def stream(self, cmd, prompt, folder, env, on_event, beat, stall):
+        """Run Claude Code and hand each event to on_event; beat() every 15 s while it runs.
+        Returns (final result line or '', why not, stalled)."""
+        p = subprocess.Popen(cmd, cwd=folder, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                             stderr=subprocess.PIPE, text=True, encoding='utf-8', errors='replace')
+        last, quiet, done = [time.time()], [], threading.Event()
+
+        def kill():
+            if os.name == 'nt':
+                subprocess.run(['taskkill', '/T', '/F', '/PID', str(p.pid)], capture_output=True)
+            try:
+                p.kill()
+            except OSError:
+                pass
+
+        def watch():
+            while not done.wait(15):
+                try:
+                    beat()
+                except Exception as e:
+                    debug(f'  Heartbeat not saved: {e}')
+                if time.time() - last[0] > stall and p.poll() is None:
+                    quiet.append(1)
+                    kill()
+                    return
+        threading.Thread(target=watch, daemon=True).start()
+        errs = []
+        threading.Thread(target=lambda: errs.append(p.stderr.read()), daemon=True).start()
+        final = ''
+        try:
+            p.stdin.write(prompt)
+            p.stdin.close()
+            for line in p.stdout:
+                last[0] = time.time()
+                try:
+                    ev = json.loads(line)
+                except ValueError:
+                    continue
+                if ev.get('type') == 'result':
+                    final = line
+                else:
+                    on_event(ev)
+            p.wait()
+        finally:
+            done.set()
+        if errs and errs[0] and errs[0].strip():
+            debug(f'  Claude Code errors: {errs[0].strip()[-1500:]}')
+        if quiet:
+            return '', f'Claude Code went quiet for {stall // 60} minutes.', True
+        return final, ('' if final else 'Claude Code gave no answer.'), False
+
     def parse(self, out):
         """Claude Code's JSON envelope -> the review (a dict of plain text and lists), or (None, why)."""
         try:
@@ -838,18 +1040,25 @@ class Listener:
     def listen_once(self):
         r = self.client or connect(self.cfg['REDIS_URL'])
         p = r.pubsub(ignore_subscribe_messages=True)
-        p.subscribe(*([CHANNEL] + ([S32_CHANNEL] if self.reviewer else [])))   # subscribe first, then catch up
-        debug(f'Subscribed to announcements on "{CHANNEL}"' + (f' and "{S32_CHANNEL}"' if self.reviewer else ''))
+        p.subscribe(*([CHANNEL] + ([S32_CHANNEL, S32_ASK] if self.reviewer else [])))   # subscribe first, then catch up
+        debug(f'Subscribed to announcements on "{CHANNEL}"' + (f', "{S32_CHANNEL}" and "{S32_ASK}"' if self.reviewer else ''))
         self.catch_up(r)
         if self.reviewer:
             self.reviewer.catch_up(r)
+            self.reviewer.catch_up_chat(r)
         log('Listening for new homes... (Ctrl+C to stop)')
         last_ping = last_sweep = time.time()
         while True:
             m = p.get_message(timeout=2)
             if self.importer:
                 self.importer.check()
-            if m and m.get('type') == 'message' and m.get('channel') == S32_CHANNEL:
+            if m and m.get('type') == 'message' and m.get('channel') == S32_ASK:
+                log(f'Section 32 question asked: {m["data"]}')
+                try:
+                    self.reviewer.ask(str(json.loads(m['data'])['id']))
+                except (ValueError, KeyError, TypeError, AttributeError):
+                    log('That question announcement could not be read, so it was ignored', 'WARN')
+            elif m and m.get('type') == 'message' and m.get('channel') == S32_CHANNEL:
                 log(f'Section 32 uploaded: {m["data"]}')
                 try:
                     self.reviewer.add(str(json.loads(m['data'])['id']))
@@ -867,6 +1076,7 @@ class Listener:
             if self.reviewer and time.time() - last_sweep > SWEEP_EVERY:     # anything missed or left half done
                 last_sweep = time.time()
                 self.reviewer.catch_up(r)
+                self.reviewer.catch_up_chat(r)
             if time.time() - last_ping > PING_EVERY:
                 t = time.time()
                 p.ping()
