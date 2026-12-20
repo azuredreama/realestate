@@ -10,6 +10,10 @@ it's uploaded to the app (APP_URL, signed in with APP_PASSCODE). Sold results an
 "Sales you've collected", homes on your watchlist get their details and price guide or sold price, and
 suburb figures are kept. Open pages show the new data within about 15 seconds.
 
+To keep it running without you (starts when you sign in, restarted if it stops), run once in PowerShell:
+    powershell -ExecutionPolicy Bypass -File autostart.ps1        (-Remove to turn that off)
+Only one listener runs at a time; a second copy notices and stops.
+
 Setup: copy settings.example.txt to .env in this folder and fill it in. Then:
     python listener.py              keep listening (Ctrl+C to stop)
     python listener.py --once       only catch up on missed homes, then exit
@@ -45,6 +49,7 @@ S32_CHANNEL = 'mt:s32:added'
 S32_ROWS = 'rows:data/s32/reports'
 SEEN_FILE = os.path.join(HERE, 'seen.json')
 LOG_FILE = os.path.join(HERE, 'listener.log')
+SWEEP_EVERY = 120       # seconds; look again for Section 32 reviews waiting or left half done
 PING_EVERY = 300        # seconds; keeps a quiet connection known-good without using many storage commands
 RUN_TIMEOUT = 30 * 60
 LOG_MAX = 5_000_000
@@ -400,14 +405,16 @@ class Reviewer:
                     waiting.append(rid)
             except ValueError:
                 pass
-        if waiting:
-            log(f'Section 32 reviews waiting: {len(waiting)} ({", ".join(sorted(waiting))})')
-        for rid in sorted(waiting):
+        new = sorted(x for x in waiting if x not in self.pending)
+        if new:
+            log(f'Section 32 reviews waiting: {len(new)} ({", ".join(new)})')
+        for rid in new:
             self.add(rid)
 
     def work(self):
         while True:
             rid = self.jobs.get()
+            keep_awake(True)
             try:
                 self.review(rid)
             except Exception as e:
@@ -415,6 +422,8 @@ class Reviewer:
                 debug(traceback.format_exc().rstrip())
             finally:
                 self.pending.discard(rid)
+                if self.jobs.empty():
+                    keep_awake(False)
 
     def save(self, r, rid, row):
         r.hset(S32_ROWS, rid, json.dumps(row))
@@ -828,7 +837,7 @@ class Listener:
         if self.reviewer:
             self.reviewer.catch_up(r)
         log('Listening for new homes... (Ctrl+C to stop)')
-        last_ping = time.time()
+        last_ping = last_sweep = time.time()
         while True:
             m = p.get_message(timeout=2)
             if self.importer:
@@ -848,6 +857,9 @@ class Listener:
                     log('That announcement was not a new home, so it was ignored', 'WARN')
             elif m:
                 debug(f'Storage message: {m}')
+            if self.reviewer and time.time() - last_sweep > SWEEP_EVERY:     # anything missed or left half done
+                last_sweep = time.time()
+                self.reviewer.catch_up(r)
             if time.time() - last_ping > PING_EVERY:
                 t = time.time()
                 p.ping()
@@ -875,8 +887,61 @@ class Listener:
                 wait = 5
 
 
+def no_console_pause():
+    """Windows pauses a console program while text is selected in its window (QuickEdit), which froze a review for
+    26 minutes. Turn that off for this window. Nothing to do without a console (start-listener.cmd, autostart)."""
+    if os.name != 'nt':
+        return
+    try:
+        import ctypes
+        k = ctypes.windll.kernel32
+        h = k.GetStdHandle(-10)                    # this window's input
+        mode = ctypes.c_uint()
+        if k.GetConsoleMode(h, ctypes.byref(mode)):
+            k.SetConsoleMode(h, (mode.value & ~0x0040) | 0x0080)    # QuickEdit off (extended flags on)
+    except Exception:
+        pass
+
+
+LOCK_FILE = os.path.join(HERE, 'listener.lock')
+_lock_handle = None
+
+
+def only_copy():
+    """True if no other listener is running from this folder (two would review the same PDF twice).
+    The lock goes away by itself when this process ends, even if it crashes."""
+    global _lock_handle
+    _lock_handle = open(LOCK_FILE, 'a+')
+    try:
+        if os.name == 'nt':
+            import msvcrt
+            _lock_handle.seek(0)
+            msvcrt.locking(_lock_handle.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(_lock_handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return True
+    except OSError:
+        return False
+
+
+def keep_awake(on):
+    """Stop Windows sleeping from idle while a review runs (the screen may still turn off)."""
+    if os.name == 'nt':
+        try:
+            import ctypes
+            ctypes.windll.kernel32.SetThreadExecutionState(0x80000000 | (0x00000001 if on else 0))
+        except Exception:
+            pass
+
+
 def main(argv):
+    no_console_pause()
     cfg = settings()
+    if not any(a in argv for a in ('--rerun', '--import', '--once', '--review')) and not only_copy():
+        log('Another listener is already running from this folder, so this one stops. '
+            '(Only one may run at a time, or reviews would be done twice.)', 'WARN')
+        return
     lst = Listener(cfg)
     u = urlparse(cfg['REDIS_URL'])
     log(f'Listener starting (Python {sys.version.split()[0]}, process id {os.getpid()})')
