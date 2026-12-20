@@ -38,6 +38,11 @@ def _date(v):
     return ''
 
 
+def _v(v, n=40):
+    """Like _txt, but keeps 0 (a 0% change is a figure, not a blank)."""
+    return '' if v is None or isinstance(v, (dict, list)) else _txt(str(v), n)
+
+
 def _n(v):
     """'3' -> 3, '' -> None (the page stores numbers)."""
     try:
@@ -197,24 +202,24 @@ class handler(Base):
             for st in prof.get('market_stats') or []:
                 if isinstance(st, dict):
                     rows.append({**base, 'source': 'suburb profile', 'page_saved_at': saved,
-                                 **{k: _txt(st.get(k), 40) for k in SUBURB_COLS if k in st}})
+                                 **{k: _v(st.get(k)) for k in SUBURB_COLS if k in st}})
             ins = s.get('insights') if isinstance(s.get('insights'), dict) else {}
             if isinstance(ins.get('overall'), dict) and ins['overall'].get('median_price'):
                 rows.append({**base, 'source': 'search page', 'channel': 'sale', 'property_type': 'all', 'bedrooms': 'all',
-                             'median_price': _txt(ins['overall']['median_price'], 20)})
+                             'median_price': _v(ins['overall']['median_price'], 20)})
             for typ, t in (ins.get('by_type') or {}).items():
                 if not isinstance(t, dict):
                     continue
                 rows.append({**base, 'source': 'search page', 'channel': 'sale', 'property_type': _txt(typ, 20), 'bedrooms': 'all',
-                             'median_price': _txt(t.get('median_price'), 20), 'sales_12m': _txt(t.get('sales_12m'), 10),
-                             'growth_12m_pct': _txt(t.get('price_change_12m_pct'), 10),
-                             'demand_change_12m_pct': _txt(t.get('demand_change_12m_pct'), 10)})
+                             'median_price': _v(t.get('median_price'), 20), 'sales_12m': _v(t.get('sales_12m'), 10),
+                             'growth_12m_pct': _v(t.get('price_change_12m_pct'), 10),
+                             'demand_change_12m_pct': _v(t.get('demand_change_12m_pct'), 10)})
                 for bt in t.get('bedroom_table') or []:
                     if isinstance(bt, dict) and bt.get('median_price'):
                         beds = re.sub(r'\D', '', str(bt.get('bedrooms'))) or 'all'
                         rows.append({**base, 'source': 'search page', 'channel': 'sale', 'property_type': _txt(typ, 20),
-                                     'bedrooms': beds, 'median_price': _txt(bt.get('median_price'), 20),
-                                     'sales_12m': _txt(bt.get('sold'), 10)})
+                                     'bedrooms': beds, 'median_price': _v(bt.get('median_price'), 20),
+                                     'sales_12m': _v(bt.get('sold'), 10)})
         for r in rows:
             for k in SUBURB_COLS:
                 r.setdefault(k, '')

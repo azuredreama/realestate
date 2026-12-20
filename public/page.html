@@ -624,7 +624,7 @@
         <h2>Drill down: one area in detail</h2>
         <p class="mt-note">Pick an area to see its school zone map, weekly auctions against all of Melbourne, price changes from 3 months to 10 years, how quickly homes are selling, who lives there, and new homes approved. Hover a column heading for what it means.</p>
         <div class="mt-controls"><div class="mt-seg" role="group" aria-label="Area to show" data-draw="subdetail-tabs" data-source="my_suburbs school_zone"></div></div>
-        <div class="mt-drill" data-draw="subdetail" data-source="my_suburbs subregion_heat melb_subregions melb_weekly suburb_approvals attendance_signals propradar_suburbs school_zone reiv_suburbs my_sales"></div>
+        <div class="mt-drill" data-draw="subdetail" data-source="my_suburbs subregion_heat melb_subregions melb_weekly suburb_approvals attendance_signals propradar_suburbs school_zone reiv_suburbs my_sales rea_suburb_stats"></div>
         <button type="button" class="mt-btn mt-back" data-mt-goto="mysuburbs">← Back to the overview of all areas</button>
       </section>
 
@@ -1025,6 +1025,7 @@ window.mt = (() => {
     abs_approvals: ['ABS Building Approvals (SA2)', 'https://www.abs.gov.au/statistics/industry/building-and-construction/building-approvals-australia/latest-release'],
     reiv: ['REIV suburb market insights', 'https://reiv.com.au/market-insights/all-suburbs'],
     reip: ['REIP Inside Real Estate', 'https://reip.com.au/category/inside-real-estate/'],
+    rea_saved: ['realestate.com.au pages you saved (suburb profiles and search results)', 'https://www.realestate.com.au/'],
     propradar: ['PropRadar suburb statistics', 'https://propradar.com.au/'],
     propradar_property: ['PropRadar property records', 'https://propradar.com.au/'],
     vicmap: ['Vicmap open data: address, property, planning zones and overlays, flood history, bushfire, heritage, features of interest', 'https://opendata.maps.vic.gov.au/'],
@@ -1825,12 +1826,15 @@ mt.lookingUp = (text) => {
     const rvAll = (mt.ok('reiv_suburbs') || []).filter((r) => r.group === g);
     const rv = Array.from(d3.group(rvAll, (r) => r.suburb).values()).map((list) => list.reduce((a, b) => (a.fetched_at > b.fetched_at ? a : b)));
     const isMain = (sub) => rows.some((x) => x.role === 'main' && x.sa2_suburb.toUpperCase().split(' - ')[0] === sub);
+    // Figures from realestate.com.au pages you saved and imported, for this group's suburbs.
+    const subNames = new Set(rows.map((r) => r.sa2_suburb.split(' - ')[0].toLowerCase()));
+    const rea = (mt.ok('rea_suburb_stats') || []).filter((r) => subNames.has(String(r.suburb || '').toLowerCase()));
     const att = (mt.ok('attendance_signals') || []);
     const names = rows.map((r) => r.sa2_suburb.split(' - ')[0].toLowerCase());
     const reip = att.filter((r) => names.some((n) => r.area.toLowerCase().includes(n))).sort((a, b) => (a.date < b.date ? 1 : -1));
     return {
       g, rows, main, zone, zoneRows, zoneSubs, heat, h, apprRows, tn, tb: tbKnown ? tb : null, period: appr[0] ? appr[0].period : '',
-      prAll, pr, lastAt, isMain, reip, rv, rvAll,
+      prAll, pr, lastAt, isMain, reip, rv, rvAll, rea,
       title: zone ? zone.name.replace(/ \(\d{4}\)$/, '') : `${g}, VIC ${main.postcode}`,
     };
   }
@@ -2003,6 +2007,35 @@ mt.lookingUp = (text) => {
       bR.appendChild(table(
         [['Suburb'], ['House 2 bed'], ['House 3 bed'], ['House 4 bed'], ['Unit 2 bed'], ['Unit 3 bed']],
         rvs.map((r) => ({ bold: G.isMain(r.suburb), cells: [titleCase(r.suburb), money(r.house_median_2br), money(r.house_median_3br), money(r.house_median_4br), money(r.unit_median_2br), money(r.unit_median_3br)] }))));
+    }
+
+    // realestate.com.au figures from pages you saved: by property type and number of bedrooms.
+    if (G.rea.length) {
+      const money = (v) => (v == null || v === '' ? '—' : `$${d3.format(',')(Math.round(+v))}`);
+      const TYPE = { house: 'Houses', unit: 'Units', all: 'All homes' };
+      const multi = new Set(G.rea.map((r) => r.suburb)).size > 1;
+      const label = (r) => `${multi ? r.suburb + ': ' : ''}${TYPE[r.property_type] || titleCase(String(r.property_type || ''))}${r.bedrooms && r.bedrooms !== 'all' ? `, ${r.bedrooms} bed` : ''}`;
+      const order = (r) => [r.suburb, { all: 0, house: 1, unit: 2 }[r.property_type] ?? 3, r.bedrooms === 'all' ? 0 : +r.bedrooms || 9];
+      const cmp = (a, b) => { const x = order(a), y = order(b); for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1; return 0; };
+      const sale = G.rea.filter((r) => r.channel === 'sale').sort(cmp), rent = G.rea.filter((r) => r.channel === 'rent').sort(cmp);
+      const periods = [...new Set(G.rea.map((r) => r.data_period).filter(Boolean))];
+      const saved = d3.max(G.rea, (r) => r.page_saved_at || r.imported_at);
+      const fromSearch = G.rea.some((r) => r.source === 'search page'), fromProfile = G.rea.some((r) => r.source === 'suburb profile');
+      const months = (r) => (r.available_past_month != null && +r.sold_12m > 0 ? (+r.available_past_month / (+r.sold_12m / 12)).toFixed(1) : '—');
+      const bA = block('From realestate.com.au pages you saved',
+        `realestate.com.au's own figures for these suburbs, from pages you saved in your browser and imported${saved ? ` (latest saved ${mt.fmtDay(new Date(saved))})` : ''}${periods.length ? `, covering ${periods.join('; ')}` : ''}. `
+        + (fromProfile ? 'Suburb profile pages give the most detail. ' : '')
+        + (fromSearch && !fromProfile ? 'These come from a search results page, which only gives typical prices and sales; save the suburb\'s profile page for days to sell, stock and rents. ' : '')
+        + 'They update whenever you import a newer page.', ['rea_saved']);
+      if (sale.length) bA.appendChild(table(
+        [['Homes'], ['Typical price', 'The middle sale price over the period: half sold for more, half for less'], ['Change on a year ago'], ['Days to sell', 'Typical number of days a home was advertised before it sold'], ['Sold, past year'], ['Listed, past month', 'Homes for sale on realestate.com.au in the last month'], ['Months of stock', 'Worked out here: homes listed in the past month divided by the monthly pace of sales. Under about 3 months means buyers are competing'], ['People watching', 'How many people are tracking these homes on realestate.com.au: a rough sign of demand'], ['Buyer demand, past year', 'realestate.com.au\'s measure of the change in buyer interest'], ['Rent as % of price', 'A year of rent divided by the price, before costs (the gross rental yield)']],
+        sale.map((r) => ({ bold: r.bedrooms === 'all', cells: [label(r), money(r.median_price), fmtSigned(r.growth_12m_pct), fmtNum(r.median_days_on_market), fmtNum(r.sold_12m ?? r.sales_12m), fmtNum(r.available_past_month), months(r), r.interested == null ? '—' : d3.format(',')(+r.interested), fmtSigned(r.demand_change_12m_pct), fmtNum(r.rental_yield_pct, '%', 1)] }))));
+      if (rent.length) {
+        bA.appendChild(subMk('p', 'mt-mood-why', 'Renting:'));
+        bA.appendChild(table(
+          [['Homes'], ['Typical rent a week'], ['Change on a year ago'], ['Days to lease', 'Typical number of days a rental was advertised before it was leased'], ['Leased, past year'], ['Listed, past month'], ['People watching']],
+          rent.map((r) => ({ bold: r.bedrooms === 'all', cells: [label(r), r.median_price == null ? '—' : `$${Math.round(+r.median_price)}/wk`, fmtSigned(r.growth_12m_pct), fmtNum(r.median_days_on_market), fmtNum(r.leased_12m), fmtNum(r.available_past_month), r.interested == null ? '—' : d3.format(',')(+r.interested)] }))));
+      }
     }
 
     // PropRadar: prices, market activity, who lives there.
