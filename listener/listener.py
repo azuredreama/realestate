@@ -85,6 +85,8 @@ def settings():
     for k in ('REDIS_URL', 'RUN', 'RUN_EXISTING', 'OPEN_LINK', 'VERBOSE', 'IMPORT_DIR', 'APP_URL', 'APP_PASSCODE',
               'S32_REVIEW', 'CLAUDE_CMD', 'S32_MODEL'):
         out[k] = os.environ.get('MT_' + k) or out.get(k, '')
+    # Claude Code's long-lived sign-in from "claude setup-token" (never logged)
+    out['CLAUDE_CODE_OAUTH_TOKEN'] = os.environ.get('CLAUDE_CODE_OAUTH_TOKEN') or out.get('CLAUDE_CODE_OAUTH_TOKEN', '')
     if not out['REDIS_URL'].startswith('rediss://'):
         sys.exit('REDIS_URL is missing from listener/.env (it starts with rediss://). See settings.example.txt.')
     out['OPEN_LINK'] = out['OPEN_LINK'].lower() in ('1', 'yes', 'true')
@@ -459,10 +461,15 @@ class Reviewer:
         if self.cfg.get('S32_MODEL'):
             cmd += ['--model', self.cfg['S32_MODEL']]
         debug(f'  Running: {subprocess.list2cmdline(cmd)}\n  in: {folder}')
+        env = dict(os.environ)
+        if self.cfg.get('CLAUDE_CODE_OAUTH_TOKEN'):
+            env['CLAUDE_CODE_OAUTH_TOKEN'] = self.cfg['CLAUDE_CODE_OAUTH_TOKEN']
+        debug('  Signed in with: ' + ('CLAUDE_CODE_OAUTH_TOKEN from .env' if self.cfg.get('CLAUDE_CODE_OAUTH_TOKEN')
+                                      else "Claude Code's own saved sign-in"))
         t = time.time()
         try:
             p = subprocess.run(cmd, input=prompt, cwd=folder, capture_output=True, text=True, encoding='utf-8',
-                               errors='replace', timeout=self.TIMEOUT)
+                               errors='replace', timeout=self.TIMEOUT, env=env)
         except subprocess.TimeoutExpired:
             row.update(status='failed', error=f'The review took longer than {self.TIMEOUT // 60} minutes and was stopped.')
             return self.save(r, rid, row)
@@ -493,6 +500,10 @@ class Reviewer:
             return None, 'Claude Code gave no answer (is it signed in? Run "claude" once on the PC).'
         text = str(env.get('result') or '')
         if env.get('is_error') or env.get('subtype') not in (None, 'success'):
+            if re.search(r'authenticat|oauth|log ?in|credential|401', text, re.I):
+                return None, ("Claude Code on the listener PC isn't signed in (its sign-in ran out). On that PC run "
+                              '"claude setup-token", put the token in listener/.env as CLAUDE_CODE_OAUTH_TOKEN=, '
+                              'restart the listener, then click Try again.')
             return None, 'Claude Code stopped: ' + (text or str(env.get('subtype')))[:300]
         a, b = text.find('{'), text.rfind('}')
         try:

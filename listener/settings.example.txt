@@ -31,6 +31,11 @@ APP_PASSCODE=
 # then run claude once to sign in.
 # Each review counts against your plan's usage like a long chat. Claude Code may only read the PDF.
 S32_REVIEW=yes
+# Claude Code's sign-in for the listener. The desktop app's copy can't renew its own sign-in when the
+# listener runs it, so create a long-lived one (about a year) in PowerShell and paste it here:
+#   & "C:\Users\me\AppData\Local\Claude-Data\...\claude.exe" setup-token      (or: claude setup-token)
+# Keep it private, like a password: it lets this PC use your Claude plan.
+CLAUDE_CODE_OAUTH_TOKEN=
 # Where claude is, only if it isn't found automatically (e.g. C:\Users\me\.local\bin\claude.exe).
 CLAUDE_CMD=
 # Which model Claude Code uses for reviews (empty: Claude Code's default; e.g. opus or sonnet).
