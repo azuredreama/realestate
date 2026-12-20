@@ -9,3 +9,4 @@ listener/seen.json*
 listener/*.log
 listener/import_state.json
 listener/geocode_cache.json
+listener/s32/

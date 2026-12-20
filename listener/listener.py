@@ -15,6 +15,11 @@ Setup: copy settings.example.txt to .env in this folder and fill it in. Then:
     python listener.py --once       only catch up on missed homes, then exit
     python listener.py --rerun ID   run your command again for one home
     python listener.py --import     upload collated.json from IMPORT_DIR now, then exit
+    python listener.py --review ID  review one uploaded Section 32 now (it must be queued), then exit
+
+Section 32 reviews: a Section 32 PDF uploaded in the app is reviewed here by Claude Code (installed and
+signed in to your Claude plan on this PC), and the review is saved back to the app. Claude Code may only
+read the PDF; it can't run commands, change files or go online. S32_REVIEW=no in .env turns this off.
 
 Your command gets the home's details as JSON on its input, and as environment variables
 MT_ID, MT_URL (the listing link), MT_ADDRESS, MT_SUBURB and MT_POSTCODE. Treat them as plain
@@ -26,12 +31,14 @@ listener.log.1): connecting, each announcement received, and each call to your c
 exact command line, the details it was given, how long it took, its exit code and everything it
 printed. Set VERBOSE=no in .env for a shorter log.
 """
-import hashlib, json, os, re, shutil, subprocess, sys, time, traceback, urllib.error, urllib.parse, urllib.request, webbrowser
+import base64, hashlib, json, os, queue, re, shutil, subprocess, sys, threading, time, traceback, urllib.error, urllib.parse, urllib.request, webbrowser
 from urllib.parse import urlparse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CHANNEL = 'mt:watch:added'
 WATCHLIST = 'rows:data/watch/properties'
+S32_CHANNEL = 'mt:s32:added'
+S32_ROWS = 'rows:data/s32/reports'
 SEEN_FILE = os.path.join(HERE, 'seen.json')
 LOG_FILE = os.path.join(HERE, 'listener.log')
 PING_EVERY = 300        # seconds; keeps a quiet connection known-good without using many storage commands
@@ -75,15 +82,17 @@ def settings():
                 k, sep, v = line.strip().partition('=')
                 if sep and not k.startswith('#'):
                     out[k.strip()] = v.strip().strip('"').strip("'").strip()
-    for k in ('REDIS_URL', 'RUN', 'RUN_EXISTING', 'OPEN_LINK', 'VERBOSE', 'IMPORT_DIR', 'APP_URL', 'APP_PASSCODE'):
+    for k in ('REDIS_URL', 'RUN', 'RUN_EXISTING', 'OPEN_LINK', 'VERBOSE', 'IMPORT_DIR', 'APP_URL', 'APP_PASSCODE',
+              'S32_REVIEW', 'CLAUDE_CMD', 'S32_MODEL'):
         out[k] = os.environ.get('MT_' + k) or out.get(k, '')
     if not out['REDIS_URL'].startswith('rediss://'):
         sys.exit('REDIS_URL is missing from listener/.env (it starts with rediss://). See settings.example.txt.')
     out['OPEN_LINK'] = out['OPEN_LINK'].lower() in ('1', 'yes', 'true')
     global VERBOSE
     VERBOSE = out['VERBOSE'].lower() not in ('0', 'no', 'false')
-    if not out['RUN'] and not out['OPEN_LINK'] and not out['IMPORT_DIR']:
-        sys.exit('Set RUN (a command to run for each new home), OPEN_LINK=yes or IMPORT_DIR in listener/.env.')
+    out['S32_REVIEW'] = out['S32_REVIEW'].lower() not in ('0', 'no', 'false')
+    if not out['RUN'] and not out['OPEN_LINK'] and not out['IMPORT_DIR'] and not out['S32_REVIEW']:
+        sys.exit('Set RUN (a command to run for each new home), OPEN_LINK=yes, IMPORT_DIR or S32_REVIEW=yes in listener/.env.')
     if out['IMPORT_DIR']:
         out['APP_URL'] = out['APP_URL'].rstrip('/')
         if not re.fullmatch(r'https://[a-z0-9.-]+|http://(127\.0\.0\.1|localhost)(:\d+)?', out['APP_URL']):
@@ -340,10 +349,178 @@ class Importer:
             raise
 
 
+class Reviewer:
+    """Reviews Section 32 PDFs uploaded in the app, with Claude Code on this PC (your Claude plan, no API key).
+
+    One at a time, in a background thread, so the listener keeps listening meanwhile. Claude Code may only
+    read files in the review's own folder (listener/s32/<id>/): it can't run commands, write files or go online.
+    """
+    DIR = os.path.join(HERE, 's32')
+    PROMPT = os.path.join(HERE, 's32_prompt.txt')
+    TIMEOUT = 30 * 60
+    LISTS = ('red_flags', 'amber_flags', 'green_flags', 'checklist', 'outgoings', 'questions_for_agent',
+             'before_signing', 'missing_documents')
+
+    def __init__(self, cfg):
+        self.cfg = cfg
+        self.jobs, self.pending = queue.Queue(), set()
+        self.claude = self.find_claude()
+        threading.Thread(target=self.work, daemon=True).start()
+
+    def find_claude(self):
+        """CLAUDE_CMD, else claude on PATH, else a standalone install, else the copy inside the Claude desktop
+        app (its folder changes with each app update, so the newest one is used)."""
+        c = self.cfg.get('CLAUDE_CMD') or shutil.which('claude') or ''
+        if not c:
+            for p in (os.path.expanduser(r'~\.local\bin\claude.exe'), os.path.expandvars(r'%APPDATA%\npm\claude.cmd')):
+                if os.path.exists(p):
+                    return p
+            import glob
+            found = glob.glob(os.path.expandvars(r'%LOCALAPPDATA%\Claude-Data\*\claude-code\*\*\claude.exe'))
+            if found:
+                c = max(found, key=os.path.getmtime)
+        return c
+
+    def add(self, rid):
+        if rid not in self.pending:
+            self.pending.add(rid)
+            self.jobs.put(rid)
+
+    def catch_up(self, r):
+        waiting = []
+        for rid, raw in (r.hgetall(S32_ROWS) or {}).items():
+            try:
+                if json.loads(raw).get('status') in ('queued', 'analysing'):
+                    waiting.append(rid)
+            except ValueError:
+                pass
+        if waiting:
+            log(f'Section 32 reviews waiting: {len(waiting)} ({", ".join(sorted(waiting))})')
+        for rid in sorted(waiting):
+            self.add(rid)
+
+    def work(self):
+        while True:
+            rid = self.jobs.get()
+            try:
+                self.review(rid)
+            except Exception as e:
+                log(f'Section 32 review {rid} failed: {type(e).__name__}: {e}', 'ERROR')
+                debug(traceback.format_exc().rstrip())
+            finally:
+                self.pending.discard(rid)
+
+    def save(self, r, rid, row):
+        r.hset(S32_ROWS, rid, json.dumps(row))
+        r.set('changed_at', f'{time.time():.3f}')     # open pages refresh within about 15 seconds
+
+    def review(self, rid):
+        r = connect(self.cfg['REDIS_URL'])
+        raw = r.hget(S32_ROWS, rid)
+        if not raw:
+            return log(f'Section 32 review {rid} was deleted, so it is skipped')
+        row = json.loads(raw)
+        if row.get('status') not in ('queued', 'analysing'):
+            return debug(f'Section 32 review {rid} is {row.get("status")}, so it is skipped')
+        label = row.get('address') or row.get('filename')
+        self.claude = self.find_claude()     # look again each time: the desktop app's copy moves when it updates
+        if not self.claude:
+            row.update(status='failed', error='Claude Code is not installed on the PC that runs the listener.')
+            self.save(r, rid, row)
+            return log('Section 32 review: Claude Code was not found. Install it (see settings.example.txt) '
+                       'or set CLAUDE_CMD in listener/.env', 'ERROR')
+
+        # 1. the PDF, from its pieces
+        parts = int(row.get('parts') or 0)
+        chunks = [r.get(f's32:pdf:{rid}:{i}') for i in range(parts)]
+        if not parts or any(c is None for c in chunks):
+            row.update(status='failed', error='The uploaded file has expired or is incomplete. Upload it again.')
+            return self.save(r, rid, row)
+        folder = os.path.join(self.DIR, rid)
+        os.makedirs(folder, exist_ok=True)
+        name = re.sub(r'[^A-Za-z0-9 ._()-]+', '_', row.get('filename') or 'section32.pdf')[:80]
+        if not name.lower().endswith('.pdf'):
+            name += '.pdf'
+        pdf = b''.join(base64.b64decode(c) for c in chunks)
+        if not pdf.startswith(b'%PDF'):
+            row.update(status='failed', error="That file isn't a PDF.")
+            return self.save(r, rid, row)
+        with open(os.path.join(folder, name), 'wb') as f:
+            f.write(pdf)
+        row.update(status='analysing', started_at=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), error='')
+        self.save(r, rid, row)
+        log(f'Section 32 review {rid} started: {label} ({len(pdf) / 1e6:.1f} MB, saved to {folder})')
+
+        # 2. Claude Code reads it and writes the review
+        with open(self.PROMPT, encoding='utf-8') as f:
+            prompt = f.read().format(filename=name)
+        cmd = [self.claude, '-p', '--output-format', 'json', '--allowedTools', 'Read',
+               '--disallowedTools', 'Bash,Edit,Write,MultiEdit,NotebookEdit,WebFetch,WebSearch,Task']
+        if self.cfg.get('S32_MODEL'):
+            cmd += ['--model', self.cfg['S32_MODEL']]
+        debug(f'  Running: {subprocess.list2cmdline(cmd)}\n  in: {folder}')
+        t = time.time()
+        try:
+            p = subprocess.run(cmd, input=prompt, cwd=folder, capture_output=True, text=True, encoding='utf-8',
+                               errors='replace', timeout=self.TIMEOUT)
+        except subprocess.TimeoutExpired:
+            row.update(status='failed', error=f'The review took longer than {self.TIMEOUT // 60} minutes and was stopped.')
+            return self.save(r, rid, row)
+        secs = time.time() - t
+        debug(f'  Claude Code finished in {secs:.0f} s with exit code {p.returncode}'
+              + (f'\n  errors: {p.stderr.strip()[-2000:]}' if p.stderr.strip() else ''))
+        report, why = self.parse(p.stdout)
+        if report is None:
+            row.update(status='failed', error=why)
+            self.save(r, rid, row)
+            return log(f'Section 32 review {rid} failed: {why}\n{p.stdout.strip()[-3000:]}', 'ERROR')
+
+        # 3. the report on the row; the stored pieces are no longer needed
+        row.update(status='done', report=report, error='', seconds=round(secs),
+                   finished_at=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()))
+        self.save(r, rid, row)
+        for i in range(parts):
+            r.delete(f's32:pdf:{rid}:{i}')
+        log(f'Section 32 review {rid} done in {secs:.0f} s: {label}: {report.get("overall", "?")}, '
+            f'{len(report.get("red_flags", []))} red, {len(report.get("amber_flags", []))} amber, '
+            f'{len(report.get("green_flags", []))} green')
+
+    def parse(self, out):
+        """Claude Code's JSON envelope -> the review (a dict of plain text and lists), or (None, why)."""
+        try:
+            env = json.loads(out)
+        except ValueError:
+            return None, 'Claude Code gave no answer (is it signed in? Run "claude" once on the PC).'
+        text = str(env.get('result') or '')
+        if env.get('is_error') or env.get('subtype') not in (None, 'success'):
+            return None, 'Claude Code stopped: ' + (text or str(env.get('subtype')))[:300]
+        a, b = text.find('{'), text.rfind('}')
+        try:
+            rep = json.loads(text[a:b + 1]) if a >= 0 < b else None
+        except ValueError:
+            rep = None
+        if not isinstance(rep, dict):
+            return None, 'The review came back in an unexpected form. Try again.'
+
+        def clean(v, depth=0):     # plain text only, of a sensible size
+            if isinstance(v, dict) and depth < 2:
+                return {str(k)[:40]: clean(x, depth + 1) for k, x in list(v.items())[:12]}
+            if isinstance(v, list) and depth < 1:
+                return [clean(x, depth + 1) for x in v[:40]]
+            return re.sub(r'[\x00-\x08\x0b-\x1f]+', ' ', str(v if v is not None else ''))[:1500]
+        out = {k: clean(rep.get(k, '')) for k in ('property', 'statement_date', 'overall', 'overall_reason', 'summary')}
+        out['overall'] = out['overall'].lower() if out['overall'].lower() in ('green', 'amber', 'red') else ''
+        for k in self.LISTS:
+            v = rep.get(k)
+            out[k] = clean(v) if isinstance(v, list) else []
+        return out, ''
+
+
 class Listener:
     def __init__(self, cfg, client=None):
         self.cfg, self.client = cfg, client
         self.importer = Importer(cfg) if cfg.get('IMPORT_DIR') else None
+        self.reviewer = Reviewer(cfg) if cfg.get('S32_REVIEW') else None
         self.first_run = not os.path.exists(SEEN_FILE)
         self.seen = set()
         if not self.first_run:
@@ -441,16 +618,24 @@ class Listener:
     def listen_once(self):
         r = self.client or connect(self.cfg['REDIS_URL'])
         p = r.pubsub(ignore_subscribe_messages=True)
-        p.subscribe(CHANNEL)      # subscribe first, then catch up, so nothing slips in between
-        debug(f'Subscribed to announcements on "{CHANNEL}"')
+        p.subscribe(*([CHANNEL] + ([S32_CHANNEL] if self.reviewer else [])))   # subscribe first, then catch up
+        debug(f'Subscribed to announcements on "{CHANNEL}"' + (f' and "{S32_CHANNEL}"' if self.reviewer else ''))
         self.catch_up(r)
+        if self.reviewer:
+            self.reviewer.catch_up(r)
         log('Listening for new homes... (Ctrl+C to stop)')
         last_ping = time.time()
         while True:
             m = p.get_message(timeout=2)
             if self.importer:
                 self.importer.check()
-            if m and m.get('type') == 'message':
+            if m and m.get('type') == 'message' and m.get('channel') == S32_CHANNEL:
+                log(f'Section 32 uploaded: {m["data"]}')
+                try:
+                    self.reviewer.add(str(json.loads(m['data'])['id']))
+                except (ValueError, KeyError, TypeError, AttributeError):
+                    log('That Section 32 announcement could not be read, so it was ignored', 'WARN')
+            elif m and m.get('type') == 'message':
                 log(f'Announcement received: {m["data"]}')
                 try:
                     msg = json.loads(m['data'])
@@ -497,6 +682,7 @@ def main(argv):
           f'  OPEN_LINK: {"yes" if cfg["OPEN_LINK"] else "no"}\n'
           f'  RUN_EXISTING: {cfg.get("RUN_EXISTING") or "no"}\n'
           f'  IMPORT_DIR: {cfg.get("IMPORT_DIR") or "(not set: no uploads)"}\n'
+          f'  Section 32 reviews: {("on, with Claude Code at " + (lst.reviewer.claude or "(NOT FOUND: install Claude Code)")) if lst.reviewer else "off"}\n'
           + (f'  APP_URL: {cfg["APP_URL"]}\n' if cfg.get('IMPORT_DIR') else '') +
           f'  homes already handled: {len(lst.seen)}{" (first start)" if lst.first_run else ""}\n'
           f'  log file: {LOG_FILE}')
@@ -510,6 +696,10 @@ def main(argv):
         if not lst.importer:
             sys.exit('Set IMPORT_DIR, APP_URL and APP_PASSCODE in listener/.env first.')
         return lst.importer.upload(force=True)
+    if '--review' in argv:
+        if not lst.reviewer:
+            sys.exit('Section 32 reviews are off (S32_REVIEW=no in listener/.env).')
+        return lst.reviewer.review(argv[argv.index('--review') + 1])
     if '--once' in argv:
         return lst.catch_up(connect(cfg['REDIS_URL']))
     lst.forever()

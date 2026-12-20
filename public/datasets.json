@@ -91,6 +91,12 @@
   "private": true,
   "path": "data/watch/properties"
  },
+ "s32_reports": {
+  "title": "Section 32 reviews",
+  "kind": "store",
+  "private": true,
+  "path": "data/s32/reports"
+ },
  "rea_suburb_stats": {
   "title": "Suburb figures from listing-site pages you saved",
   "kind": "file",

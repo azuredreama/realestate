@@ -7,7 +7,7 @@ DELETE ?path=<collection>&id=<id>         remove one row
 """
 import json, os, re, secrets, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _common import Base, COLLECTIONS, announce_added, get_rows, store, touch
+from _common import Base, COLLECTIONS, S32, announce_added, get_rows, store, touch
 
 ID_RE = re.compile(r'^[A-Za-z0-9_.-]{1,120}$')
 MAX_ROW_BYTES = 20_000
@@ -36,8 +36,8 @@ class handler(Base):
         if not self.allowed():
             return self.send(401, {'error': 'sign in'})
         body = self.body_json()
-        if not isinstance(body, dict) or body.get('path') not in COLLECTIONS:
-            return self.send(400, {'error': 'bad request'})
+        if not isinstance(body, dict) or body.get('path') not in COLLECTIONS or body.get('path') == S32:
+            return self.send(400, {'error': 'bad request'})   # Section 32 reviews change only through /api/s32
         items = body['rows'] if isinstance(body.get('rows'), list) else [{'id': body.get('id'), 'data': body.get('data')}]
         if len(items) > 500:
             return self.send(400, {'error': 'too many rows'})
@@ -58,7 +58,7 @@ class handler(Base):
         if not self.allowed():
             return self.send(401, {'error': 'sign in'})
         coll, rid = self.q('path'), self.q('id')
-        if coll not in COLLECTIONS or not ID_RE.match(rid):
+        if coll not in COLLECTIONS or coll == S32 or not ID_RE.match(rid):
             return self.send(400, {'error': 'bad request'})
         store().cmd('HDEL', 'rows:' + coll, rid)
         touch()

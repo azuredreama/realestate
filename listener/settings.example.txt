@@ -24,3 +24,14 @@ VERBOSE=yes
 IMPORT_DIR=C:\dev\html-extractor\output
 APP_URL=https://realestate-rho-six.vercel.app
 APP_PASSCODE=
+
+# Review Section 32 PDFs uploaded in the app with Claude Code on this PC (yes or no; default yes).
+# Uses Claude Code signed in to your Claude plan (no API key). The copy inside the Claude desktop app is found
+# automatically. Without the desktop app, install it in PowerShell with: irm https://claude.ai/install.ps1 | iex
+# then run claude once to sign in.
+# Each review counts against your plan's usage like a long chat. Claude Code may only read the PDF.
+S32_REVIEW=yes
+# Where claude is, only if it isn't found automatically (e.g. C:\Users\me\.local\bin\claude.exe).
+CLAUDE_CMD=
+# Which model Claude Code uses for reviews (empty: Claude Code's default; e.g. opus or sonnet).
+S32_MODEL=

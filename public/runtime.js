@@ -161,6 +161,33 @@
       if (body.added) { changed(WATCH); if (body.address) lookupSoon(); }
       return body;
     },
+    // Section 32 reviews: the PDF goes up in pieces, then the listener on the owner's PC reviews it.
+    s32: {
+      upload: async (file, meta, onProgress) => {
+        const post = async (body) => {
+          const r = await fetch('/api/s32', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+          const j = await r.json().catch(() => ({}));
+          if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+          return j;
+        };
+        const { id, chunk_chars: chars } = await post({ action: 'start', filename: file.name, size: file.size, ...meta });
+        changed('data/s32/reports');
+        const step = Math.floor(chars / 4) * 3;            // bytes per piece, so its base64 fits
+        const parts = Math.ceil(file.size / step);
+        for (let n = 0; n < parts; n++) {
+          const buf = new Uint8Array(await file.slice(n * step, (n + 1) * step).arrayBuffer());
+          let bin = '';
+          for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+          await post({ action: 'chunk', id, n, data: btoa(bin) });
+          if (onProgress) onProgress((n + 1) / parts);
+        }
+        const done = await post({ action: 'done', id, parts });
+        changed('data/s32/reports');
+        return done;
+      },
+      retry: async (id) => { await call('POST', '/api/s32', { action: 'retry', id }); changed('data/s32/reports'); },
+      remove: async (id) => { await call('POST', '/api/s32', { action: 'delete', id }); changed('data/s32/reports'); },
+    },
     doc: (path) => {
       const i = path.lastIndexOf('/'), coll = path.slice(0, i), id = path.slice(i + 1);
       return {

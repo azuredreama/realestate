@@ -22,7 +22,7 @@ LOCK_SECONDS = 15 * 60
 MAX_FAILS_GLOBAL = 30         # wrong passcodes from anywhere, per hour, before sign-in pauses
 
 # Collections the page may read and write, and the datasets that only the signed-in owner may read.
-COLLECTIONS = {'data/watch/properties', 'data/sales/rows'}
+COLLECTIONS = {'data/watch/properties', 'data/sales/rows', 'data/s32/reports'}
 PRIVATE_DATASETS = {'watchlist', 'my_sales', 'property_details', 'property_research', 'propradar_suburbs', 'rea_suburb_stats'}
 DATASET_IDS = PRIVATE_DATASETS | {
     'attendance_signals', 'cash_rate', 'economy', 'events', 'housing_credit', 'melb_subregions',
@@ -61,6 +61,10 @@ class _FileStore:
                     return None
                 exp = now + int(rest[rest.index('EX') + 1]) if 'EX' in rest else None
                 db[key] = {'v': rest[0], 'exp': exp}; out = 'OK'
+            elif op == 'EXISTS':
+                out = 1 if ent else 0
+            elif op == 'HGET':
+                out = (ent['v'] if ent else {}).get(rest[0])
             elif op == 'DEL':
                 out = 1 if db.pop(key, None) else 0
             elif op == 'INCR':
@@ -132,6 +136,8 @@ def get_rows(coll):
 
 
 WATCH_ADDED = 'mt:watch:added'   # channel the PC listener (listener/listener.py) subscribes to
+S32 = 'data/s32/reports'         # Section 32 reviews: one row per uploaded PDF
+S32_ADDED = 'mt:s32:added'       # a Section 32 is uploaded and waiting for the PC listener to review it
 
 
 def touch():

@@ -240,6 +240,24 @@
 .mt-src a, .mt-table a { color: inherit; }
 .mt-mood-overall { padding: 2px 14px; border-radius: 999px; background: color-mix(in srgb, currentColor 10%, transparent); }
 .mt-crumbs { position: sticky; top: 58px; z-index: 4; }
+.mt-s32-up { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; background: var(--mt-a-soft); border: 1px solid var(--mt-a-line); border-radius: var(--cds-radius); padding: var(--cds-pad-md, 12px); }
+.mt-s32-up .mt-wl-field { flex: 1 1 220px; }
+.mt-s32-item { border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); margin: 10px 0; }
+.mt-s32-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 12px; cursor: pointer; }
+.mt-s32-head:focus-visible { outline: 2px solid var(--mt-a); }
+.mt-s32-head .mt-s32-name { font-weight: var(--cds-font-weight-medium); flex: 1 1 240px; }
+.mt-s32-body { padding: 0 12px 12px; }
+.mt-s32-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: 0; }
+.mt-s32-red { background: var(--cds-chart-status-critical, #c62828); }
+.mt-s32-amber { background: var(--cds-chart-status-warning, #e0a100); }
+.mt-s32-green { background: var(--color-ok, #2f7d32); }
+.mt-s32-flags { list-style: none; padding: 0; margin: 6px 0 12px; }
+.mt-s32-flags li { border-left: 4px solid var(--color-border-line); padding: 6px 10px; margin: 6px 0; background: color-mix(in srgb, var(--color-fg) 3%, transparent); }
+.mt-s32-flags.red li { border-left-color: var(--cds-chart-status-critical, #c62828); }
+.mt-s32-flags.amber li { border-left-color: var(--cds-chart-status-warning, #e0a100); }
+.mt-s32-flags.green li { border-left-color: var(--color-ok, #2f7d32); }
+.mt-s32-flags b { display: block; }
+.mt-s32-flags .mt-small { display: block; margin-top: 2px; }
 @media (prefers-reduced-motion: reduce) { .mt-pagebtn, .mt-btn, .mt-tile { transition: none; } }
 </style>
 
@@ -255,6 +273,7 @@
     <button type="button" role="tab" class="mt-pagebtn" id="pg-btn-market" aria-controls="page-market" aria-selected="true" data-mt-page="page-market">Market</button>
     <button type="button" role="tab" class="mt-pagebtn" id="pg-btn-suburbs" aria-controls="page-suburbs" aria-selected="false" tabindex="-1" data-mt-page="page-suburbs">My suburbs</button>
     <button type="button" role="tab" class="mt-pagebtn" id="pg-btn-watched" aria-controls="page-watched" aria-selected="false" tabindex="-1" data-mt-page="page-watched">Watched properties</button>
+    <button type="button" role="tab" class="mt-pagebtn" id="pg-btn-s32" aria-controls="page-s32" aria-selected="false" tabindex="-1" data-mt-page="page-s32">Section 32</button>
   </nav>
 
   <div class="mt-page" id="page-market" role="tabpanel" aria-labelledby="pg-btn-market">
@@ -785,7 +804,28 @@
           <span class="mt-pv-crumb" id="pv-title">Property breakdown: one home in detail</span>
         </div>
         <div class="mt-pd" id="property-detail" data-draw="propdetail" data-source="watchlist property_details property_research school_zone my_sales"></div>
+        <div class="mt-drill-block" id="s32-home">
+          <h3 class="mt-drill-title">Section 32 (the vendor's statement)</h3>
+          <div data-mt-s32-up="home"></div>
+          <div data-draw="s32-home" data-source="s32_reports watchlist"></div>
+        </div>
         <button type="button" class="mt-btn mt-back" data-mt-wl-back>← Back to your watchlist</button>
+      </section>
+    </div>
+  </div>
+
+  <div class="mt-page" id="page-s32" role="tabpanel" aria-labelledby="pg-btn-s32" hidden>
+    <div class="mt-group" id="g-s32">
+      <div class="mt-group-head">
+        <h2 class="mt-gh">Section 32 reviews</h2>
+        <p class="mt-sub">Upload a vendor's statement (Section 32) and get a plain-English review of it: red flags, things to ask about, and what looks fine.</p>
+      </div>
+      <section id="s32" class="mt-card">
+        <h2>Review a Section 32</h2>
+        <p class="mt-note">Choose the PDF the agent sent you. It's reviewed by Claude on the PC that runs the tracker's listener, usually within 5 to 15 minutes; if that PC is off, the review waits until it's back on. For a home on your watchlist, upload it from the home's breakdown instead so the review stays with it.</p>
+        <div data-mt-s32-up="page"></div>
+        <div data-draw="s32-all" data-source="s32_reports watchlist"></div>
+        <p class="mt-small">These reviews help you spot what to ask about. They are not legal advice: have a conveyancer or property lawyer check the contract and Section 32 before you sign or bid.</p>
       </section>
     </div>
   </div>
@@ -2589,7 +2629,7 @@ mt.lookingUp = (text) => {
     const list = document.getElementById('watched'), view = document.getElementById('property-view');
     if (list) list.hidden = true;
     if (view) view.hidden = false;
-    dash.draw('propdetail');
+    dash.draw('propdetail'); dash.draw('s32-home');
     if (view) {
       const back = view.querySelector('[data-mt-wl-back]');
       if (back) back.focus({ preventScroll: true });
@@ -3048,4 +3088,159 @@ document.querySelectorAll('.mt').forEach((el) => { el.style.setProperty('--mt-ac
 
 // Jump menu: open the About details when it's the target.
 document.querySelectorAll('a[href="#notes"], a[href="#words"]').forEach((a) => a.addEventListener('click', () => { const d = document.getElementById(a.getAttribute('href').slice(1)); if (d) d.open = true; }));
+
+// Section 32 reviews: upload a PDF; the listener on the owner's PC has Claude review it; the report shows here.
+(() => {
+  const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const day = (s) => (s ? mt.fmtDay(new Date(s)) : '');
+  const progress = {};                   // upload progress, by where it was started ('home' or 'page')
+  const open = new Set();                // reviews expanded on screen
+  const LABEL = { green: 'Mostly fine', amber: 'Some things to check', red: 'Serious issues to look at' };
+
+  // the upload control (built once; it's not redrawn so a chosen file isn't lost)
+  const upForm = (where) => {
+    const box = mk('div', 'mt-s32-up');
+    const file = mk('input'); file.type = 'file'; file.accept = 'application/pdf,.pdf'; file.className = 'mt-input';
+    const fl = mk('label', 'mt-wl-field'); fl.append(mk('span', 'mt-seg-label', 'Section 32 PDF'), file);
+    box.appendChild(fl);
+    let addr = null;
+    if (where === 'page') {
+      addr = mk('input'); addr.type = 'text'; addr.className = 'mt-input'; addr.maxLength = 160; addr.placeholder = 'e.g. 12 Example St, Balwyn 3103';
+      const al = mk('label', 'mt-wl-field'); al.append(mk('span', 'mt-seg-label', 'Address (optional)'), addr);
+      box.appendChild(al);
+    }
+    const btn = mk('button', 'mt-btn mt-btn-primary', 'Upload and review'); btn.type = 'button';
+    box.appendChild(btn);
+    const msg = mk('p', 'mt-note'); msg.hidden = true;
+    const say = (t) => { msg.textContent = t; msg.hidden = !t; };
+    btn.addEventListener('click', async () => {
+      const f = file.files && file.files[0];
+      if (!f) return say('Choose the Section 32 PDF first.');
+      if (!/\.pdf$/i.test(f.name) || f.size > 40 * 1024 * 1024) return say('Choose a PDF of up to 40 MB.');
+      const meta = where === 'home' ? { watch_id: mt.state.prop } : { address: addr.value.trim() };
+      btn.disabled = true; say('');
+      progress[where] = { name: f.name, pct: 0 }; dash.draw(where === 'home' ? 's32-home' : 's32-all');
+      try {
+        const db = await claude.use('db');
+        const r = await db.s32.upload(f, meta, (x) => { progress[where].pct = x; dash.draw(where === 'home' ? 's32-home' : 's32-all'); });
+        file.value = ''; if (addr) addr.value = '';
+        open.add(r.id);
+        say(r.status === 'queued' ? 'Uploaded. The review will appear below when it\u2019s ready.' : (r.error || 'Uploaded, but it could not be queued.'));
+      } catch (e) { say(`That didn't upload: ${e.message}. Try again.`); }
+      delete progress[where]; btn.disabled = false;
+      dash.draw(where === 'home' ? 's32-home' : 's32-all');
+    });
+    return [box, msg];
+  };
+  document.querySelectorAll('[data-mt-s32-up]').forEach((el) => el.append(...upForm(el.getAttribute('data-mt-s32-up'))));
+
+  const flags = (title, list, cls) => {
+    if (!list || !list.length) return null;
+    const wrap = mk('div');
+    wrap.appendChild(mk('h4', null, title));
+    const ul = mk('ul', `mt-s32-flags ${cls}`);
+    list.forEach((f) => {
+      const li = mk('li');
+      li.appendChild(mk('b', null, `${f.title || ''}${f.page ? ` (page ${f.page})` : ''}`));
+      if (f.detail) li.appendChild(mk('span', null, f.detail));
+      if (f.why) li.appendChild(mk('span', 'mt-small', `Why it matters: ${f.why}`));
+      if (f.action) li.appendChild(mk('span', 'mt-small', `What to do: ${f.action}`));
+      ul.appendChild(li);
+    });
+    wrap.appendChild(ul);
+    return wrap;
+  };
+  const bullets = (title, list) => {
+    if (!list || !list.length) return null;
+    const wrap = mk('div'); wrap.appendChild(mk('h4', null, title));
+    const ul = mk('ul', 'mt-pd-list'); list.forEach((t) => ul.appendChild(mk('li', null, String(t)))); wrap.appendChild(ul);
+    return wrap;
+  };
+  const grid = (title, heads, rows) => {
+    if (!rows.length) return null;
+    const wrap = mk('div'); wrap.appendChild(mk('h4', null, title));
+    const tw = mk('div', 'mt-table-wrap'), t = mk('table', 'mt-table mt-table-compact');
+    const hr = mk('tr'); heads.forEach((h) => hr.appendChild(mk('th', null, h)));
+    const th = mk('thead'); th.appendChild(hr); t.appendChild(th);
+    const tb = mk('tbody'); rows.forEach((cells) => { const tr = mk('tr'); cells.forEach(([v, c]) => tr.appendChild(mk('td', c || null, v))); tb.appendChild(tr); }); t.appendChild(tb);
+    tw.appendChild(t); wrap.appendChild(tw);
+    return wrap;
+  };
+  const STAT = { ok: ['OK', 'mt-ok'], issue: ['Issue', 'mt-warn'], missing: ['Missing', 'mt-warn'], unclear: ['Unclear', ''], 'not applicable': ['n/a', ''] };
+
+  const report = (rep) => {
+    const box = mk('div', 'mt-s32-body');
+    if (rep.summary) box.appendChild(mk('p', null, rep.summary));
+    if (rep.overall_reason) box.appendChild(mk('p', 'mt-note', rep.overall_reason));
+    [flags('Red flags', rep.red_flags, 'red'), flags('Check these', rep.amber_flags, 'amber'), flags('Good signs', rep.green_flags, 'green'),
+      grid('Checklist', ['Check', 'Result', 'Note', 'Page'], (rep.checklist || []).map((c) => { const s = STAT[String(c.status).toLowerCase()] || [c.status || '', '']; return [[c.item || ''], [s[0], s[1]], [c.note || ''], [c.page || '']]; })),
+      grid('Outgoings', ['Item', 'Amount', 'Note', 'Page'], (rep.outgoings || []).map((o) => [[o.item || ''], [o.amount || ''], [o.note || ''], [o.page || '']])),
+      bullets('Missing or out of date', rep.missing_documents), bullets('Questions for the agent', rep.questions_for_agent), bullets('Before you sign or bid', rep.before_signing)]
+      .forEach((x) => { if (x) box.appendChild(x); });
+    box.appendChild(mk('p', 'mt-small', 'A guide to help you ask the right questions, not legal advice. Have a conveyancer or property lawyer check the contract and Section 32 before you sign or bid.'));
+    return box;
+  };
+
+  const item = (r, homes) => {
+    const el = mk('div', 'mt-s32-item');
+    const head = mk('div', 'mt-s32-head'); head.tabIndex = 0; head.setAttribute('role', 'button');
+    const rep = r.report || {};
+    const w = r.watch_id && homes.find((h) => h.id === r.watch_id);
+    const name = mk('span', 'mt-s32-name');
+    if (rep.overall) { const d = mk('span', `mt-s32-dot mt-s32-${rep.overall}`); d.title = LABEL[rep.overall]; name.appendChild(d); }
+    name.appendChild(document.createTextNode(rep.property || r.address || (w ? mt.homeLabel(w) : '') || r.filename || 'Section 32'));
+    head.appendChild(name);
+    const status = {
+      uploading: 'Uploading\u2026',
+      queued: 'Waiting for the listener PC to review it',
+      analysing: 'Being reviewed now (usually 5 to 15 minutes)',
+      failed: `Couldn't be reviewed: ${r.error || 'unknown problem'}`,
+      done: rep.overall ? `${LABEL[rep.overall]}: ${(rep.red_flags || []).length} red, ${(rep.amber_flags || []).length} to check, ${(rep.green_flags || []).length} good` : 'Reviewed',
+    }[r.status] || r.status;
+    head.appendChild(mk('span', 'mt-small', `${status} \u00b7 ${r.filename || ''} \u00b7 uploaded ${day(r.uploaded_at)}`));
+    const act = mk('span');
+    if (r.status === 'failed') {
+      const b = mk('button', 'mt-btn', 'Try again'); b.type = 'button';
+      b.addEventListener('click', async (ev) => { ev.stopPropagation(); b.disabled = true; try { (await claude.use('db')).s32.retry(r.id); } catch {} });
+      act.appendChild(b);
+    }
+    const del = mk('button', 'mt-btn', 'Delete'); del.type = 'button';
+    del.setAttribute('aria-label', `Delete the Section 32 review for ${name.textContent}`);
+    del.addEventListener('click', async (ev) => {
+      ev.stopPropagation();
+      if (!confirm('Delete this Section 32 review and the uploaded PDF? This can\u2019t be undone.')) return;
+      del.disabled = true; try { await (await claude.use('db')).s32.remove(r.id); } catch { del.disabled = false; }
+    });
+    act.appendChild(del);
+    head.appendChild(act);
+    el.appendChild(head);
+    if (r.status === 'done') {
+      const body = report(rep); body.hidden = !open.has(r.id); el.appendChild(body);
+      const toggle = () => { if (open.has(r.id)) open.delete(r.id); else open.add(r.id); body.hidden = !open.has(r.id); };
+      head.addEventListener('click', toggle);
+      head.addEventListener('keydown', (ev) => { if ((ev.key === 'Enter' || ev.key === ' ') && ev.target === head) { ev.preventDefault(); toggle(); } });
+      head.setAttribute('aria-expanded', String(open.has(r.id)));
+    }
+    return el;
+  };
+
+  const list = (el, rows, where, empty) => {
+    el.replaceChildren();
+    const homes = dash.data('watchlist').status === 'ok' ? dash.data('watchlist').data : [];
+    if (progress[where]) el.appendChild(mk('p', 'mt-note', `Uploading ${progress[where].name}: ${Math.round(progress[where].pct * 100)}%`));
+    const sorted = [...rows].sort((a, b) => (String(a.uploaded_at) < String(b.uploaded_at) ? 1 : -1));
+    if (!sorted.length && !progress[where]) el.appendChild(mk('p', 'mt-note', empty));
+    sorted.forEach((r) => el.appendChild(item(r, homes)));
+  };
+  dash.draw('s32-home', (el) => {
+    const d = dash.data('s32_reports');
+    if (d.status !== 'ok') { el.textContent = d.status === 'loading' ? 'Loading\u2026' : ''; return; }
+    list(el, d.data.filter((r) => r.watch_id && r.watch_id === mt.state.prop), 'home', 'No Section 32 for this home yet. Upload the PDF the agent sent you to get a plain-English review.');
+  });
+  dash.draw('s32-all', (el) => {
+    const d = dash.data('s32_reports');
+    if (d.status !== 'ok') { el.textContent = d.status === 'loading' ? 'Loading\u2026' : "The reviews couldn't load."; return; }
+    list(el, d.data, 'page', 'No Section 32 reviews yet.');
+  });
+})();
 </script>
