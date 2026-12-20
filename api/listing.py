@@ -170,6 +170,9 @@ def record_details(rows, wid, data, b, url, message, now, suburb='', postcode=''
             new[f] = last.get(f, '')
     if last and all(str(last.get(f, '')) == str(new[f]) for f in TRACKED):
         last.update(checked_at=now, message=new['message'])
+        for f in ('lat', 'lon', 'school_zone'):          # fill in what's newly known
+            if not last.get(f) and new[f]:
+                last[f] = new[f]
         return False, new
     rows.append(new)
     return True, new

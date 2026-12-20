@@ -8,7 +8,8 @@ price_max, sold_date, source_file, ...}]}]}
   2. a home that's on your watchlist (same street address and postcode, or the same listing link) gets its
      type, rooms, land size, sale status, listing link and latest price guide or sold price recorded, the same
      way as saving it with the browser extension
-  3. suburb figures (medians, days to sell, sales, rents, yields) are kept in the rea_suburb_stats dataset
+  3. suburb figures (medians, days to sell, sales, rents, yields; Domain's clearance rates, entry and luxury prices,
+     sales by year and who lives there) are kept in the rea_suburb_stats dataset
 
 Only the fields listed here are kept; descriptions, agents and anything else are ignored.
 """
@@ -21,10 +22,15 @@ from listing import (WL, _int, _key, _num, _txt, load_details, parse_link, recor
 SALES = 'data/sales/rows'
 MONTHS = {m: i for i, m in enumerate(['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'], 1)}
 NO_OWN_LAND = ('unit', 'apartment', 'flat', 'studio')     # their land size is usually the whole block's
-SUBURB_COLS = ['suburb_key', 'suburb', 'postcode', 'source', 'channel', 'property_type', 'bedrooms', 'median_price',
-               'price_period', 'data_period', 'growth_12m_pct', 'available_past_month', 'sold_12m', 'sales_12m',
-               'median_days_on_market', 'interested', 'rental_yield_pct', 'leased_12m', 'demand_change_12m_pct',
-               'page_saved_at', 'imported_at']
+SUBURB_COLS = ['suburb_key', 'suburb', 'postcode', 'site', 'source', 'channel', 'property_type', 'bedrooms', 'year',
+               'median_price', 'price_period', 'data_period', 'growth_12m_pct', 'available_past_month', 'sold_12m',
+               'sales_12m', 'median_days_on_market', 'interested', 'rental_yield_pct', 'leased_12m',
+               'demand_change_12m_pct', 'auction_clearance_pct', 'median_rent_weekly', 'entry_level_price',
+               'luxury_level_price', 'population', 'owners_pct', 'renters_pct', 'families_pct', 'avg_age_band',
+               'region', 'council_area', 'page_saved_at', 'imported_at']
+SALE_METHOD = {'auction': 'auction', 'private_treaty': 'private', 'private': 'private'}
+METHOD_WORDS = {'auction': 'auction', 'private_treaty': 'private sale', 'expression_of_interest': 'expressions of interest',
+                'tender': 'tender', 'set_date_sale': 'set date sale'}
 
 
 def _date(v):
@@ -70,6 +76,26 @@ def _land(p):
     return _num(sqm, 20, 200000)
 
 
+def _src(e, sources):
+    """The saved page an event came from (older files say source_file, newer ones seen_in)."""
+    f = e.get('source_file') or ((e.get('seen_in') or [None])[-1] if isinstance(e.get('seen_in'), list) else None)
+    return sources.get(str(f), {})
+
+
+def _method(e):
+    return str(e.get('sale_method') or e.get('sale_method_hint') or '')
+
+
+def _day(v):
+    """'2026-07-29T15:28:07' -> '29 Jul 2026'."""
+    d = _date(str(v or '')[:10])
+    return time.strftime('%d %b %Y', time.strptime(d, '%Y-%m-%d')).lstrip('0') if d else ''
+
+
+def _lower(v):
+    return str(v or '').strip().lower()
+
+
 def _event_rank(e):
     """Newest first: a sold result (by date) beats a for-sale listing."""
     return (1 if e.get('channel') == 'sold' else 0, _date(e.get('sold_date')))
@@ -105,7 +131,7 @@ class handler(Base):
                 status = {'sold': 'sold', 'buy': 'for sale', 'rent': 'rent'}.get(ch)
                 if not status:
                     continue
-                src = sources.get(str(e.get('source_file')), {})
+                src = _src(e, sources)
                 lo, hi = _int(e.get('price_min'), 10000, 100_000_000), _int(e.get('price_max'), 10000, 100_000_000)
                 sale_date = _date(e.get('sold_date')) if status == 'sold' else ''
                 row = {
@@ -116,8 +142,9 @@ class handler(Base):
                     'price': (int(lo) if lo and (status == 'sold' or lo == hi) else None),
                     'price_min': int(lo) if lo else None, 'price_max': int(hi) if hi else None,
                     'price_text': _txt(e.get('price_text'), 60), 'sale_date': sale_date,
-                    'sale_method': {'auction': 'auction', 'private_treaty': 'private'}.get(str(e.get('sale_method_hint') or ''), ''),
-                    'status': status, 'url': _url(e.get('url')), 'site': _txt(src.get('site') or 'realestate.com.au', 60),
+                    'sale_method': SALE_METHOD.get(_method(e), ''),
+                    'status': status, 'url': _url(e.get('url')), 'site': _txt(e.get('site') or src.get('site') or 'realestate.com.au', 60),
+                    'lat': float(_num(p.get('latitude'), -45, -9) or 0) or None, 'lon': float(_num(p.get('longitude'), 110, 155) or 0) or None,
                     'found_in': _txt(src.get('page_type') or 'saved page', 40), 'page_saved_at': _txt(src.get('file_saved_at'), 30),
                     'imported_at': now,
                 }
@@ -152,14 +179,28 @@ class handler(Base):
             if w is None or not w['data'].get('address'):
                 continue
             e = events[0]
-            src = sources.get(str(e.get('source_file')), {})
+            src = _src(e, sources)
             sold = e.get('channel') == 'sold'
             price = _txt(e.get('price_text'), 60)
-            msg = (f"From a {src.get('site') or 'listing'} page saved {str(src.get('file_saved_at') or '')[:10] or 'recently'}"
-                   + (f"; sold for {price}" + (f" on {e.get('sold_date')}" if e.get('sold_date') else '') if sold and price else
-                      f"; price guide {price}" if price else ''))
+            saved = str(src.get('file_saved_at') or e.get('as_of') or '')[:10]
+            bits = []
+            if sold and price:
+                bits.append(f"sold for {price}" + (f" on {e.get('sold_date')}" if e.get('sold_date') else ''))
+            elif price:
+                pc = e.get('price_change') if isinstance(e.get('price_change'), dict) else {}
+                prev = _txt(pc.get('previous_price'), 60)
+                bits.append(f"price guide {price}" + (f" (was {prev})" if prev and prev != price else ''))
+            if METHOD_WORDS.get(_method(e)):
+                bits.append(METHOD_WORDS[_method(e)])
+            if not sold and _day(e.get('listed_date')):
+                days = _int(e.get('days_listed'), 0, 5000)
+                bits.append(f"listed {_day(e.get('listed_date'))}" + (f" ({days} days)" if days else ''))
+            insp = [_txt(x, 60) for x in (e.get('inspections') or []) if x] if isinstance(e.get('inspections'), list) else []
+            if insp and not sold:
+                bits.append('open: ' + ', '.join(insp[:3]))
+            msg = f"From a {e.get('site') or src.get('site') or 'listing'} page saved {saved or 'recently'}" + ''.join('; ' + x for x in bits)
             b = {'property_type': p.get('property_type'), 'bedrooms': p.get('bedrooms'), 'bathrooms': p.get('bathrooms'),
-                 'parking': p.get('car_spaces'), 'land_sqm': _land(p),
+                 'parking': p.get('car_spaces'), 'land_sqm': _land(p), 'lat': p.get('latitude'), 'lon': p.get('longitude'),
                  'status': 'sold' if sold else ('for sale' if e.get('channel') == 'buy' else '')}
             if details is None:
                 details = load_details()
@@ -179,7 +220,7 @@ class handler(Base):
             out = io.StringIO()
             wr = csv.DictWriter(out, fieldnames=SUBURB_COLS, extrasaction='ignore', lineterminator='\r\n')
             wr.writeheader()
-            for r in sorted(keep + suburb_rows, key=lambda r: (r['suburb_key'], r['source'], r['channel'], r['property_type'], str(r['bedrooms']))):
+            for r in sorted(keep + suburb_rows, key=lambda r: (r['suburb_key'], r['source'], r['channel'], r['property_type'], str(r['bedrooms']), str(r.get('year', '')))):
                 wr.writerow(r)
             put_csv('rea_suburb_stats', out.getvalue())
         touch()
@@ -196,7 +237,7 @@ class handler(Base):
                 continue
             m = re.search(r'(\d{4})$', str(key))
             base = {'suburb_key': _txt(key, 80), 'suburb': _txt(s.get('name'), 60), 'postcode': m.group(1) if m else '',
-                    'imported_at': now}
+                    'site': 'realestate.com.au', 'imported_at': now}
             prof = s.get('profile') if isinstance(s.get('profile'), dict) else {}
             saved = _txt(sources.get(str(prof.get('source_file')), {}).get('file_saved_at'), 30)
             for st in prof.get('market_stats') or []:
@@ -220,7 +261,68 @@ class handler(Base):
                         rows.append({**base, 'source': 'search page', 'channel': 'sale', 'property_type': _txt(typ, 20),
                                      'bedrooms': beds, 'median_price': _v(bt.get('median_price'), 20),
                                      'sales_12m': _v(bt.get('sold'), 10)})
+            rows += handler.domain_rows(s.get('domain'), {**base, 'site': 'domain.com.au'}, sources)
         for r in rows:
             for k in SUBURB_COLS:
                 r.setdefault(k, '')
+        return rows
+
+    @staticmethod
+    def domain_rows(dm, base, sources):
+        """Domain's suburb profile (by type and bedrooms, with sales by year) and the suburb panel on its listing pages."""
+        if not isinstance(dm, dict):
+            return []
+        rows, seen, people = [], set(), None
+        prof = dm.get('profile') if isinstance(dm.get('profile'), dict) else {}
+
+        def figures(c):
+            return {'median_price': _v(c.get('median_sold_price', c.get('median_price')), 20),
+                    'median_days_on_market': _v(c.get('days_on_market', c.get('avg_days_on_market')), 10),
+                    'auction_clearance_pct': _v(c.get('auction_clearance_pct'), 10),
+                    'sales_12m': _v(c.get('number_sold', c.get('sold_this_year')), 10),
+                    'median_rent_weekly': _v(c.get('median_rent_weekly'), 10),
+                    'entry_level_price': _v(c.get('entry_level_price'), 20), 'luxury_level_price': _v(c.get('luxury_level_price'), 20)}
+
+        def demog(dd, saved):
+            if not isinstance(dd, dict) or not dd.get('population'):
+                return None
+            return {**base, 'source': 'domain profile', 'channel': 'people', 'property_type': 'all', 'bedrooms': 'all',
+                    'page_saved_at': saved, **{k: _v(dd.get(k), 20) for k in ('population', 'owners_pct', 'renters_pct', 'families_pct', 'avg_age_band')}}
+
+        saved = _txt(sources.get(str(prof.get('source_file')), {}).get('file_saved_at') or prof.get('as_of'), 30)
+        place = {'region': _v(prof.get('region'), 60), 'council_area': _v(prof.get('council_area'), 80)}
+        for c in prof.get('categories') or []:
+            if not isinstance(c, dict):
+                continue
+            typ, beds = _lower(c.get('property_type')), re.sub(r'\D', '', str(c.get('bedrooms') or '')) or 'all'
+            seen.add((typ, beds))
+            rows.append({**base, **place, 'source': 'domain profile', 'channel': 'sale', 'property_type': typ, 'bedrooms': beds,
+                         'page_saved_at': saved, **figures(c)})
+            for y in c.get('sales_by_year') or []:
+                if isinstance(y, dict) and re.fullmatch(r'\d{4}', str(y.get('year'))):
+                    rows.append({**base, 'source': 'domain profile', 'channel': 'year', 'property_type': typ, 'bedrooms': beds,
+                                 'year': str(y['year']), 'median_price': _v(y.get('median_sold_price'), 20),
+                                 'growth_12m_pct': _v(y.get('annual_growth_pct'), 10), 'sales_12m': _v(y.get('number_sold'), 10),
+                                 'median_days_on_market': _v(y.get('days_on_market'), 10), 'page_saved_at': saved})
+        people = demog(prof.get('demographics'), saved)
+        for seg in (dm.get('segments') or {}).values():
+            ins = seg.get('insights') if isinstance(seg, dict) else None
+            if not isinstance(ins, dict):
+                continue
+            typ, beds = _lower(ins.get('property_type')), re.sub(r'\D', '', str(ins.get('bedrooms') or '')) or 'all'
+            seg_saved = _txt(sources.get(str(ins.get('source_file')), {}).get('file_saved_at') or ins.get('as_of'), 30)
+            people = people or demog(ins.get('demographics'), seg_saved)
+            if (typ, beds) in seen:      # the suburb profile already has this one
+                continue
+            seen.add((typ, beds))
+            rows.append({**base, 'source': 'domain profile', 'channel': 'sale', 'property_type': typ, 'bedrooms': beds,
+                         'page_saved_at': seg_saved, **figures(ins)})
+            for y in ins.get('sales_by_year') or []:
+                if isinstance(y, dict) and re.fullmatch(r'\d{4}', str(y.get('year'))):
+                    rows.append({**base, 'source': 'domain profile', 'channel': 'year', 'property_type': typ, 'bedrooms': beds,
+                                 'year': str(y['year']), 'median_price': _v(y.get('median_sold_price'), 20),
+                                 'growth_12m_pct': _v(y.get('annual_growth_pct'), 10), 'sales_12m': _v(y.get('number_sold'), 10),
+                                 'median_days_on_market': _v(y.get('days_on_market'), 10), 'page_saved_at': seg_saved})
+        if people:
+            rows.append(people)
         return rows

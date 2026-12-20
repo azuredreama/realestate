@@ -92,7 +92,7 @@
   "path": "data/watch/properties"
  },
  "rea_suburb_stats": {
-  "title": "Suburb figures from saved realestate.com.au pages",
+  "title": "Suburb figures from listing-site pages you saved",
   "kind": "file",
   "private": true
  }

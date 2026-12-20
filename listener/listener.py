@@ -172,9 +172,10 @@ class Importer:
             return True
         # only what the app uses: no descriptions, agents or agencies
         keep_p = ('address', 'street', 'suburb', 'postcode', 'property_type', 'bedrooms', 'bathrooms', 'car_spaces',
-                  'land_size', 'land_unit', 'events')
-        keep_e = ('listing_id', 'channel', 'section', 'status', 'url', 'price_text', 'price_min', 'price_max',
-                  'sold_date', 'sale_method_hint', 'source_file')
+                  'land_size', 'land_unit', 'latitude', 'longitude', 'events')
+        keep_e = ('listing_id', 'channel', 'section', 'status', 'site', 'url', 'price_text', 'price_min', 'price_max',
+                  'sold_date', 'sale_method', 'sale_method_hint', 'source_file', 'seen_in', 'as_of', 'listed_date',
+                  'days_listed', 'price_change', 'inspections')
         props = [{**{k: p.get(k) for k in keep_p if k != 'events'},
                   'events': [{k: e.get(k) for k in keep_e} for e in p.get('events') or [] if isinstance(e, dict)]}
                  for p in data.get('properties') or [] if isinstance(p, dict)]

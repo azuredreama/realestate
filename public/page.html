@@ -1026,6 +1026,7 @@ window.mt = (() => {
     reiv: ['REIV suburb market insights', 'https://reiv.com.au/market-insights/all-suburbs'],
     reip: ['REIP Inside Real Estate', 'https://reip.com.au/category/inside-real-estate/'],
     rea_saved: ['realestate.com.au pages you saved (suburb profiles and search results)', 'https://www.realestate.com.au/'],
+    domain_saved: ['domain.com.au pages you saved (suburb profiles and listings)', 'https://www.domain.com.au/'],
     propradar: ['PropRadar suburb statistics', 'https://propradar.com.au/'],
     propradar_property: ['PropRadar property records', 'https://propradar.com.au/'],
     vicmap: ['Vicmap open data: address, property, planning zones and overlays, flood history, bushfire, heritage, features of interest', 'https://opendata.maps.vic.gov.au/'],
@@ -1828,13 +1829,14 @@ mt.lookingUp = (text) => {
     const isMain = (sub) => rows.some((x) => x.role === 'main' && x.sa2_suburb.toUpperCase().split(' - ')[0] === sub);
     // Figures from realestate.com.au pages you saved and imported, for this group's suburbs.
     const subNames = new Set(rows.map((r) => r.sa2_suburb.split(' - ')[0].toLowerCase()));
-    const rea = (mt.ok('rea_suburb_stats') || []).filter((r) => subNames.has(String(r.suburb || '').toLowerCase()));
+    const saved = (mt.ok('rea_suburb_stats') || []).filter((r) => subNames.has(String(r.suburb || '').toLowerCase()));
+    const rea = saved.filter((r) => r.site !== 'domain.com.au'), dom = saved.filter((r) => r.site === 'domain.com.au');
     const att = (mt.ok('attendance_signals') || []);
     const names = rows.map((r) => r.sa2_suburb.split(' - ')[0].toLowerCase());
     const reip = att.filter((r) => names.some((n) => r.area.toLowerCase().includes(n))).sort((a, b) => (a.date < b.date ? 1 : -1));
     return {
       g, rows, main, zone, zoneRows, zoneSubs, heat, h, apprRows, tn, tb: tbKnown ? tb : null, period: appr[0] ? appr[0].period : '',
-      prAll, pr, lastAt, isMain, reip, rv, rvAll, rea,
+      prAll, pr, lastAt, isMain, reip, rv, rvAll, rea, dom,
       title: zone ? zone.name.replace(/ \(\d{4}\)$/, '') : `${g}, VIC ${main.postcode}`,
     };
   }
@@ -2023,7 +2025,7 @@ mt.lookingUp = (text) => {
       const fromSearch = G.rea.some((r) => r.source === 'search page'), fromProfile = G.rea.some((r) => r.source === 'suburb profile');
       const months = (r) => (r.available_past_month != null && +r.sold_12m > 0 ? (+r.available_past_month / (+r.sold_12m / 12)).toFixed(1) : '—');
       const bA = block('From realestate.com.au pages you saved',
-        `realestate.com.au's own figures for these suburbs, from pages you saved in your browser and imported${saved ? ` (latest saved ${mt.fmtDay(new Date(saved))})` : ''}${periods.length ? `, covering ${periods.join('; ')}` : ''}. `
+        `realestate.com.au's own figures for these suburbs, from pages you saved in your browser and imported${saved ? ` (latest saved ${mt.fmtDay(new Date(String(saved).slice(0, 10) + 'T12:00:00Z'))})` : ''}${periods.length ? `, covering ${periods.join('; ')}` : ''}. `
         + (fromProfile ? 'Suburb profile pages give the most detail. ' : '')
         + (fromSearch && !fromProfile ? 'These come from a search results page, which only gives typical prices and sales; save the suburb\'s profile page for days to sell, stock and rents. ' : '')
         + 'They update whenever you import a newer page.', ['rea_saved']);
@@ -2035,6 +2037,40 @@ mt.lookingUp = (text) => {
         bA.appendChild(table(
           [['Homes'], ['Typical rent a week'], ['Change on a year ago'], ['Days to lease', 'Typical number of days a rental was advertised before it was leased'], ['Leased, past year'], ['Listed, past month'], ['People watching']],
           rent.map((r) => ({ bold: r.bedrooms === 'all', cells: [label(r), r.median_price == null ? '—' : `$${Math.round(+r.median_price)}/wk`, fmtSigned(r.growth_12m_pct), fmtNum(r.median_days_on_market), fmtNum(r.leased_12m), fmtNum(r.available_past_month), r.interested == null ? '—' : d3.format(',')(+r.interested)] }))));
+      }
+    }
+
+    // domain.com.au figures from pages you saved: by type and bedrooms, sales by year, who lives there.
+    if (G.dom.length) {
+      const money = (v) => (v == null || v === '' ? '—' : `$${d3.format(',')(Math.round(+v))}`);
+      const short = (v) => (v == null || v === '' ? '—' : +v >= 1e6 ? `$${(+v / 1e6).toFixed(2)}M` : `$${Math.round(+v / 1000)}k`);
+      const multi = new Set(G.dom.map((r) => r.suburb)).size > 1;
+      const TYPE = { house: 'Houses', unit: 'Units', townhouse: 'Townhouses', apartment: 'Apartments', all: 'All homes' };
+      const label = (r) => `${multi ? r.suburb + ': ' : ''}${TYPE[r.property_type] || titleCase(String(r.property_type || ''))}${r.bedrooms && r.bedrooms !== 'all' ? `, ${r.bedrooms} bed` : ''}`;
+      const key = (r) => [r.suburb, { house: 1, townhouse: 2, unit: 3, apartment: 4 }[r.property_type] ?? 5, +r.bedrooms || 0];
+      const cmp = (a, b) => { const x = key(a), y = key(b); for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1; return 0; };
+      const sale = G.dom.filter((r) => r.channel === 'sale').sort(cmp);
+      const years = G.dom.filter((r) => r.channel === 'year');
+      const people = G.dom.filter((r) => r.channel === 'people');
+      const place = sale.find((r) => r.council_area || r.region);
+      const savedAt = d3.max(G.dom, (r) => r.page_saved_at || r.imported_at);
+      const bD = block('From domain.com.au pages you saved',
+        `Domain's own figures for these suburbs, from its suburb profile and listing pages you saved and imported${savedAt ? ` (latest saved ${mt.fmtDay(new Date(String(savedAt).slice(0, 10) + 'T12:00:00Z'))})` : ''}. They cover roughly the past 12 months and update whenever you import a newer page.${place ? ` ${[place.region, place.council_area].filter(Boolean).join(', ')}.` : ''}`, ['domain_saved']);
+      if (sale.length) bD.appendChild(table(
+        [['Homes'], ['Typical sold price', 'The middle sale price: half sold for more, half for less'], ['Entry level', 'Domain\'s price for the cheaper end of the market'], ['Top end', 'Domain\'s price for the luxury end of the market'], ['Auctions that sold', 'Share of auctions that sold (the clearance rate)'], ['Days to sell'], ['Sold, past year'], ['Typical rent a week'], ['Rent as % of price', 'Worked out here: a year of the typical rent divided by the typical sold price, before costs']],
+        sale.map((r) => ({ bold: false, cells: [label(r), money(r.median_price), short(r.entry_level_price), short(r.luxury_level_price), fmtNum(r.auction_clearance_pct, '%', 0), fmtNum(r.median_days_on_market), fmtNum(r.sales_12m), r.median_rent_weekly == null || r.median_rent_weekly === '' ? '—' : `$${d3.format(',')(Math.round(+r.median_rent_weekly))}/wk`, r.median_rent_weekly != null && +r.median_price > 0 ? `${(+r.median_rent_weekly * 52 / +r.median_price * 100).toFixed(1)}%` : '—'] }))));
+      if (years.length) {
+        const ys = [...new Set(years.map((r) => r.year))].sort();
+        const segs = Array.from(d3.group(years, (r) => `${r.suburb}|${r.property_type}|${r.bedrooms}`).values()).sort((a, b) => cmp(a[0], b[0]));
+        bD.appendChild(subMk('p', 'mt-mood-why', 'Typical sold price each year (hover a figure for its change and how many sold). A dash means too few sales for Domain to give a price.'));
+        const wrap = table([['Homes'], ...ys.map((y) => [y])], segs.map((list) => ({ bold: false, cells: [label(list[0]), ...ys.map((y) => { const r = list.find((x) => x.year === y); return r ? short(r.median_price) : '—'; })] })));
+        // tooltips: change on the year before and number sold
+        const trs = wrap.querySelectorAll('tbody tr');
+        segs.forEach((list, i) => ys.forEach((y, j) => { const r = list.find((x) => x.year === y); const td = trs[i] && trs[i].children[j + 1]; if (r && td) td.title = [r.growth_12m_pct != null ? `${mt.signed(+r.growth_12m_pct)} on the year before` : '', r.sales_12m != null ? `${r.sales_12m} sold` : ''].filter(Boolean).join(', '); }));
+        bD.appendChild(wrap);
+      }
+      for (const pp of people) {
+        bD.appendChild(subMk('p', 'mt-mood-why', `Who lives in ${pp.suburb}: ${d3.format(',')(+pp.population)} people; ${pp.owners_pct}% of homes owned by the people living in them, ${pp.renters_pct}% rented; most people aged ${pp.avg_age_band}; ${pp.families_pct}% families.`));
       }
     }
 
