@@ -2,7 +2,7 @@
 import hmac, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _common import (Base, COOKIE, SESSION_DAYS, MAX_FAILS_PER_IP, LOCK_SECONDS, MAX_FAILS_GLOBAL,
-                     changed_at, make_session, store)
+                     changed_and_listener, make_session, store)
 
 
 def _cookie(value, max_age):
@@ -13,7 +13,11 @@ def _cookie(value, max_age):
 class handler(Base):
     def get(self):
         ok = self.signed_in()
-        self.send(200, {'signed_in': ok, **({'changed': changed_at()} if ok else {})})
+        if not ok:
+            return self.send(200, {'signed_in': False})
+        changed, alive = changed_and_listener()
+        # alive: {t, busy} while the listener on the owner's PC is running; None once it has been gone 3 minutes
+        self.send(200, {'signed_in': True, 'changed': changed, 'listener': alive})
 
     def post(self):
         want = os.environ.get('APP_PASSCODE', '').strip()

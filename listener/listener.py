@@ -50,6 +50,8 @@ S32_ROWS = 'rows:data/s32/reports'
 S32_ASK = 'mt:s32:ask'
 SEEN_FILE = os.path.join(HERE, 'seen.json')
 LOG_FILE = os.path.join(HERE, 'listener.log')
+ALIVE_EVERY = 60        # seconds; tells the app this listener is running (shown on the page as "Your PC: online")
+ALIVE_KEY = 'mt:listener:alive'
 SWEEP_EVERY = 120       # seconds; look again for Section 32 reviews waiting or left half done
 PING_EVERY = 300        # seconds; keeps a quiet connection known-good without using many storage commands
 RUN_TIMEOUT = 30 * 60
@@ -1048,6 +1050,7 @@ class Listener:
             self.reviewer.catch_up_chat(r)
         log('Listening for new homes... (Ctrl+C to stop)')
         last_ping = last_sweep = time.time()
+        last_alive = 0
         while True:
             m = p.get_message(timeout=2)
             if self.importer:
@@ -1073,6 +1076,11 @@ class Listener:
                     log('That announcement was not a new home, so it was ignored', 'WARN')
             elif m:
                 debug(f'Storage message: {m}')
+            if time.time() - last_alive > ALIVE_EVERY:
+                last_alive = time.time()
+                busy = bool(self.reviewer and (self.reviewer.pending or self.reviewer.asking))
+                r.set(ALIVE_KEY, json.dumps({'t': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), 'busy': busy,
+                                             'reviews': bool(self.reviewer)}), ex=ALIVE_EVERY * 3)
             if self.reviewer and time.time() - last_sweep > SWEEP_EVERY:     # anything missed or left half done
                 last_sweep = time.time()
                 self.reviewer.catch_up(r)
@@ -1089,6 +1097,10 @@ class Listener:
             try:
                 self.listen_once()
             except KeyboardInterrupt:
+                try:                       # show as offline straight away
+                    (self.client or connect(self.cfg['REDIS_URL'])).delete(ALIVE_KEY)
+                except Exception:
+                    pass
                 log('Stopped')
                 return
             except Exception as e:   # connection dropped, PC woke from sleep, network change...

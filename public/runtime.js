@@ -213,10 +213,24 @@
   // While the page is in view, ask every 15 seconds whether anything was saved; if so, fetch again
   // what's already on screen. Data already shown stays until the new copy arrives.
   let lastChange = null;
+  // the listener on the owner's PC: it reports in every minute, and the report lapses 3 minutes after it stops
+  const showPC = (alive) => {
+    const el = document.getElementById('pc-status');
+    if (!el) return;
+    el.hidden = false;
+    const on = !!(alive && alive.t);
+    el.className = `app-pc ${on ? (alive.busy ? 'on busy' : 'on') : 'off'}`;
+    el.lastElementChild.textContent = on ? (alive.busy ? 'Your PC: working' : 'Your PC: online') : 'Your PC: offline';
+    el.title = on
+      ? `The listener on your PC is running (last report ${new Date(alive.t).toLocaleTimeString()}). Section 32 reviews and questions are handled straight away.`
+      : 'The listener on your PC isn\u2019t running (or the PC is off or asleep). New Section 32 reviews and questions wait until it\u2019s back.';
+    window.MT_LISTENER = { on, ...(alive || {}) };
+  };
   const checkChanges = async () => {
     if (!signedIn || document.hidden) return;
     try {
       const s = await fetch('/api/session', { credentials: 'same-origin' }).then((r) => r.json());
+      if (s.signed_in) showPC(s.listener);
       if (!s.signed_in || s.changed == null) return;
       if (lastChange !== null && s.changed !== lastChange) {
         for (const [id, st] of state) if (st.status !== 'loading') load(id);
@@ -264,7 +278,7 @@
       location.reload();
     });
     const s = await fetch('/api/session', { credentials: 'same-origin' }).then((r) => r.json()).catch(() => ({ signed_in: false }));
-    if (s.signed_in) { signedIn = true; lastChange = s.changed ?? null; boot(); return; }
+    if (s.signed_in) { signedIn = true; lastChange = s.changed ?? null; showPC(s.listener); boot(); return; }
     const gate = document.getElementById('gate'), form = document.getElementById('signin-form'), msg = document.getElementById('signin-msg');
     gate.hidden = false;
     form.elements.passcode.focus();

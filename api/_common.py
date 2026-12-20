@@ -60,6 +60,11 @@ class _FileStore:
             out = None
             if op == 'GET':
                 out = ent['v'] if ent else None
+            elif op == 'MGET':
+                out = []
+                for k in (key,) + rest:
+                    e = db.get(k)
+                    out.append(e['v'] if e and not (e.get('exp') and e['exp'] < now) else None)
             elif op == 'SET':
                 nx = 'NX' in rest
                 if nx and ent:
@@ -111,7 +116,7 @@ class _FileStore:
                     db[key] = {'v': h, 'exp': None}
             else:
                 raise ValueError(op)
-            if op in ('GET', 'HGET', 'HGETALL', 'EXISTS', 'LRANGE'):
+            if op in ('GET', 'MGET', 'HGET', 'HGETALL', 'EXISTS', 'LRANGE'):
                 return out                              # nothing changed: don't rewrite the file
             tmp = f'{self.path}.{os.getpid()}.tmp'      # write whole, then swap in, so readers never see half a file
             with open(tmp, 'w', encoding='utf-8') as f:
@@ -173,6 +178,22 @@ def touch():
         store().cmd('SET', 'changed_at', f'{time.time():.3f}')
     except Exception:
         pass
+
+
+LISTENER_ALIVE = 'mt:listener:alive'   # set by the listener on the owner's PC every minute; gone 3 minutes after it stops
+
+
+def changed_and_listener():
+    """The last change time and the listener's latest report, in one storage command (pages ask every 15 s)."""
+    try:
+        ch, alive = store().cmd('MGET', 'changed_at', LISTENER_ALIVE)
+    except Exception:
+        return '', None
+    try:
+        alive = json.loads(alive) if alive else None
+    except ValueError:
+        alive = None
+    return ch or '', alive
 
 
 def changed_at():

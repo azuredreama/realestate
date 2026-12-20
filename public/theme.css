@@ -55,6 +55,17 @@ a { color: inherit; }
   backdrop-filter: blur(8px); border-bottom: 1px solid var(--color-border-line);
 }
 .app-name { font-family: var(--font-anthropic-serif); font-size: 1.05rem; margin: 0; }
+/* "Your PC: online": whether the listener on the owner's PC is running (it reviews Section 32s and answers questions) */
+.app-pc { margin-left: auto; margin-right: 10px; display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: var(--color-fg-muted);
+  padding: 4px 10px; border-radius: 999px; border: 1px solid var(--color-border-line); white-space: nowrap; cursor: default; }
+.app-pc i { width: 8px; height: 8px; border-radius: 50%; background: var(--color-fg-muted); flex: none; }
+.app-pc.on i { background: var(--color-ok); box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-ok) 60%, transparent); animation: app-pc-ping 2.4s ease-out infinite; }
+.app-pc.busy i { background: var(--mt-accent, #2f6fb5); animation-duration: 1.2s; }
+.app-pc.off i { background: var(--color-bad); }
+.app-pc[hidden] { display: none; }
+@keyframes app-pc-ping { 0% { box-shadow: 0 0 0 0 rgba(47, 125, 50, .55); } 100% { box-shadow: 0 0 0 7px transparent; } }
+@media (prefers-reduced-motion: reduce) { .app-pc i { animation: none !important; } }
+@media (max-width: 520px) { .app-pc span { display: none; } }
 .app-btn {
   font: inherit; min-height: 44px; padding: 8px 16px; border-radius: 8px; cursor: pointer;
   border: 1px solid var(--color-border-line); background: var(--color-panel); color: var(--color-fg);
