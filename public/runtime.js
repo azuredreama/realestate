@@ -1,0 +1,216 @@
+// Runtime for the tracker page outside Claude: provides the `dash` and `claude.use('db')` calls the page
+// was written against, loading data from this app's API, behind the passcode screen.
+(() => {
+  'use strict';
+  const PALETTE = ['#2b6cb0', '#d97706', '#2f855a', '#b83280', '#6b46c1', '#8a7a12', '#c53030', '#2c7a7b'];
+  const state = new Map();      // dataset id -> {status, data, columns, message, version}
+  const calcs = new Map();      // calc id -> {inputs, fn, cache}
+  const draws = new Map();      // drawing name -> [spec]
+  const made = new WeakMap();   // element -> value returned by mount()
+  const onDataFns = [];
+  let defs = {};                // dataset definitions from datasets.json
+  let signedIn = false;
+  let scheduled = false, started = false;
+
+  // ---------- data ----------
+  const parseCsv = (text) => {
+    const head = text.split(/\r?\n/, 1)[0];
+    const counts = [',', ';', '\t'].map((c) => [c, head.split(c).length]);
+    const delim = counts.sort((a, b) => b[1] - a[1])[0][0];
+    const rows = d3.dsvFormat(delim).parse(text, (r) => { for (const k in r) if (r[k] === '') r[k] = null; return r; });
+    return rows;
+  };
+
+  const setState = (id, patch) => {
+    const prev = state.get(id) || { version: 0 };
+    state.set(id, { ...prev, ...patch, version: prev.version + 1 });
+    schedule();
+  };
+
+  const load = async (id) => {
+    const def = defs[id];
+    if (!def) { setState(id, { status: 'missing', data: [], message: 'Unknown dataset' }); return; }
+    try {
+      if (def.kind === 'store') {
+        const r = await fetch(`/api/rows?path=${encodeURIComponent(def.path)}`, { credentials: 'same-origin' });
+        if (r.status === 401) { setState(id, { status: 'declined', data: [], message: 'Sign in to see this.' }); return; }
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        const rows = (await r.json()).rows.map((x) => ({ ...x.data, id: x.id }));
+        const cols = [...new Set(rows.flatMap((x) => Object.keys(x)))];
+        rows.columns = cols;
+        setState(id, { status: 'ok', data: rows, columns: cols, message: '' });
+        return;
+      }
+      const r = await fetch(`/api/dataset?id=${encodeURIComponent(id)}`, { credentials: 'same-origin' });
+      if (r.status === 401) { setState(id, { status: 'declined', data: [], message: 'Sign in to see this.' }); return; }
+      if (r.status === 404) { setState(id, { status: 'error', data: [], message: 'No data yet.' }); return; }
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const rows = parseCsv(await r.text());
+      setState(id, { status: 'ok', data: rows, columns: rows.columns, message: '', updatedAt: r.headers.get('X-Updated-At') || '' });
+    } catch (e) {
+      setState(id, { status: 'error', data: [], message: String(e.message || e) });
+    }
+  };
+
+  const RANK = { error: 5, missing: 5, declined: 4, connect: 3, loading: 2, ok: 0 };
+  const data = (id) => {
+    if (calcs.has(id)) return calcValue(id);
+    let s = state.get(id);
+    if (!s) { state.set(id, { status: 'loading', data: [], version: 0 }); s = state.get(id); load(id); }
+    return { status: s.status, data: s.data, columns: s.columns || [], message: s.message || '', refreshing: false, truncated: false, meta: {} };
+  };
+
+  const calcValue = (id) => {
+    const c = calcs.get(id);
+    const ins = c.inputs.map((i) => data(i));
+    const worst = ins.reduce((w, x) => (RANK[x.status] > RANK[w] ? x.status : w), 'ok');
+    if (worst !== 'ok') return { status: worst, data: null, columns: [], message: '', refreshing: false, truncated: false, meta: {} };
+    const sig = c.inputs.map((i) => (calcs.has(i) ? JSON.stringify(calcValue(i).data) : (state.get(i) || {}).version)).join('|');
+    if (c.sig !== sig) {
+      try { c.value = c.fn(...ins.map((x) => x.data)); c.status = 'ok'; c.message = ''; }
+      catch (e) { c.value = null; c.status = 'error'; c.message = String(e.message || e); console.error(`calc ${id}`, e); }
+      c.sig = sig;
+    }
+    return { status: c.status, data: c.value, columns: Array.isArray(c.value) && c.value[0] ? Object.keys(c.value[0]) : [], message: c.message, refreshing: false, truncated: false, meta: {} };
+  };
+
+  // ---------- drawing ----------
+  const visible = (el) => !el.closest('[hidden]');
+  const runDraw = (name) => {
+    for (const spec of draws.get(name) || []) {
+      document.querySelectorAll(`[data-draw="${CSS.escape(name)}"]`).forEach((el) => {
+        if (!visible(el)) return;
+        try {
+          if (typeof spec === 'function') spec(el);
+          else {
+            if (!made.has(el)) { el.replaceChildren(); made.set(el, spec.mount ? spec.mount(el) : undefined); }
+            if (spec.update) spec.update(el, made.get(el));
+          }
+        } catch (e) {
+          console.error(`drawing ${name}`, e);
+          if (spec && spec.unmount) { try { spec.unmount(el, made.get(el)); } catch {} made.delete(el); }
+        }
+      });
+    }
+  };
+  const runAll = () => {
+    scheduled = false;
+    if (!started) return;
+    for (const fn of onDataFns) { try { fn(); } catch (e) { console.error('onData', e); } }
+    for (const name of draws.keys()) runDraw(name);
+    // As the dashboard template did: drop a mark's loading placeholder once its sources have answered.
+    document.querySelectorAll('.dash-skeleton[data-source]').forEach((el) => {
+      const ids = el.getAttribute('data-source').split(/\s+/).filter(Boolean);
+      if (ids.every((id) => data(id).status !== 'loading')) el.classList.remove('dash-skeleton');
+    });
+  };
+  function schedule() { if (!scheduled) { scheduled = true; requestAnimationFrame(runAll); } }
+
+  const dash = {
+    data,
+    colors: PALETTE,
+    calc(id, spec) { calcs.set(id, { inputs: spec.inputs || [], fn: spec.fn, sig: null, value: null, status: 'loading' }); },
+    loader() {},
+    draw(name, spec) {
+      if (spec === undefined) { runDraw(name); return; }
+      if (!draws.has(name)) draws.set(name, []);
+      draws.get(name).push(spec);
+      if (started) schedule();
+    },
+    onData(fn) { onDataFns.push(fn); if (started) { try { fn(); } catch (e) { console.error(e); } } },
+    refresh(id) { if (calcs.has(id)) return; state.delete(id); schedule(); },
+    params: () => ({}),
+    setParams() {},
+    resetParams() {},
+    setLink(name) { try { history.replaceState(null, '', name ? `#${name}` : location.pathname); } catch {} },
+  };
+  window.dash = dash;
+
+  // ---------- saved rows (the page's claude.use('db')) ----------
+  const call = async (method, url, body) => {
+    const r = await fetch(url, { method, credentials: 'same-origin', headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return r.json();
+  };
+  const idFor = (coll) => Object.keys(defs).find((k) => defs[k].kind === 'store' && defs[k].path === coll);
+  const changed = (coll) => { const id = idFor(coll); if (id) { state.delete(id); schedule(); } };
+  const WATCH = 'data/watch/properties';
+  // Lookups run right after an add, and again each morning for anything that couldn't be done then.
+  const DAILY = () => 'after the morning check';
+  const lookupSoon = () => {
+    if (window.mt) window.mt.nextCheck = () => 'in a few seconds';
+    fetch('/api/lookup', { method: 'POST', credentials: 'same-origin' })
+      .catch(() => {})
+      .finally(() => {
+        if (window.mt) window.mt.nextCheck = DAILY;
+        ['property_details', 'property_research'].forEach((d) => state.delete(d));
+        schedule();
+      });
+  };
+  const db = {
+    collection: (coll) => ({
+      add: async (row) => { const r = await call('POST', '/api/rows', { path: coll, data: row }); changed(coll); if (coll === WATCH) lookupSoon(); return { id: r.saved[0] }; },
+      doc: (id) => db.doc(`${coll}/${id}`),
+    }),
+    doc: (path) => {
+      const i = path.lastIndexOf('/'), coll = path.slice(0, i), id = path.slice(i + 1);
+      return {
+        set: async (row) => { await call('POST', '/api/rows', { path: coll, id, data: row }); changed(coll); if (coll === WATCH) lookupSoon(); },
+        delete: async () => { await call('DELETE', `/api/rows?path=${encodeURIComponent(coll)}&id=${encodeURIComponent(id)}`); changed(coll); },
+      };
+    },
+  };
+  window.claude = { use: async (name) => (name === 'db' && signedIn ? db : null) };
+
+  // ---------- passcode screen, then the dashboard ----------
+  const boot = async () => {
+    const [d, page] = await Promise.all([
+      fetch('/datasets.json').then((r) => r.json()),
+      fetch('/page.html').then((r) => r.text()),
+    ]);
+    defs = d;
+    document.getElementById('gate').hidden = true;
+    document.getElementById('app-bar').hidden = false;
+    const root = document.getElementById('dash-root');
+    root.hidden = false;
+    root.innerHTML = page;   // the page's own HTML, from this app
+    for (const old of root.querySelectorAll('script')) {
+      const el = document.createElement('script');
+      el.textContent = `(() => {\n${old.textContent}\n})();`;
+      old.replaceWith(el);
+    }
+    started = true;
+    if (window.mt) window.mt.nextCheck = DAILY;
+    new MutationObserver((muts) => { if (muts.some((m) => m.attributeName === 'hidden')) schedule(); })
+      .observe(root, { attributes: true, attributeFilter: ['hidden'], subtree: true });
+    let w = innerWidth;
+    addEventListener('resize', () => { if (innerWidth !== w) { w = innerWidth; schedule(); } });
+    runAll();
+    // The page opens the tab named in the address (#...) itself on load; repeat it now it exists.
+    if (location.hash) dispatchEvent(new HashChangeEvent('hashchange'));
+  };
+
+  const start = async () => {
+    document.getElementById('signout').addEventListener('click', async () => {
+      await fetch('/api/session', { method: 'DELETE', credentials: 'same-origin' });
+      location.reload();
+    });
+    const s = await fetch('/api/session', { credentials: 'same-origin' }).then((r) => r.json()).catch(() => ({ signed_in: false }));
+    if (s.signed_in) { signedIn = true; boot(); return; }
+    const gate = document.getElementById('gate'), form = document.getElementById('signin-form'), msg = document.getElementById('signin-msg');
+    gate.hidden = false;
+    form.elements.passcode.focus();
+    form.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const btn = form.querySelector('button'); btn.disabled = true; msg.textContent = '';
+      try {
+        const r = await fetch('/api/session', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ passcode: form.elements.passcode.value }) });
+        if (r.ok) { signedIn = true; boot(); return; }
+        const j = await r.json().catch(() => ({}));
+        msg.textContent = j.error || 'That didn\'t work. Try again.';
+      } catch { msg.textContent = 'Couldn\'t reach the app. Check your connection.'; }
+      form.elements.passcode.value = ''; form.elements.passcode.focus(); btn.disabled = false;
+    });
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+})();

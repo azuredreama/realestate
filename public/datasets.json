@@ -1,0 +1,94 @@
+{
+ "attendance_signals": {
+  "title": "Open-home attendance readings",
+  "kind": "file",
+  "private": false
+ },
+ "cash_rate": {
+  "title": "RBA cash rate decisions",
+  "kind": "file",
+  "private": false
+ },
+ "economy": {
+  "title": "Inflation and jobs",
+  "kind": "file",
+  "private": false
+ },
+ "events": {
+  "title": "Events that can move the market",
+  "kind": "file",
+  "private": false
+ },
+ "housing_credit": {
+  "title": "Housing credit growth, Australia",
+  "kind": "file",
+  "private": false
+ },
+ "melb_subregions": {
+  "title": "Melbourne sub-region auctions",
+  "kind": "file",
+  "private": false
+ },
+ "melb_weekly": {
+  "title": "Melbourne weekly auctions and values",
+  "kind": "file",
+  "private": false
+ },
+ "my_sales": {
+  "title": "Sales you've collected",
+  "kind": "store",
+  "private": true,
+  "path": "data/sales/rows"
+ },
+ "my_suburbs": {
+  "title": "My suburbs (watch list)",
+  "kind": "file",
+  "private": false
+ },
+ "predictions": {
+  "title": "Expert forecasts, warnings and market talk",
+  "kind": "file",
+  "private": false
+ },
+ "property_details": {
+  "title": "Watched properties: PropRadar lookups",
+  "kind": "file",
+  "private": true
+ },
+ "property_research": {
+  "title": "Watched properties: planning, flood and nearby",
+  "kind": "file",
+  "private": true
+ },
+ "propradar_suburbs": {
+  "title": "Watched suburbs: PropRadar statistics",
+  "kind": "file",
+  "private": true
+ },
+ "reiv_suburbs": {
+  "title": "Watched suburbs: REIV quarterly figures",
+  "kind": "file",
+  "private": false
+ },
+ "school_zone": {
+  "title": "School zone: East Doncaster Secondary College",
+  "kind": "file",
+  "private": false
+ },
+ "suburb_approvals": {
+  "title": "New homes approved by suburb",
+  "kind": "file",
+  "private": false
+ },
+ "vic_lending": {
+  "title": "New home loans, Victoria",
+  "kind": "file",
+  "private": false
+ },
+ "watchlist": {
+  "title": "Watched properties: your list",
+  "kind": "store",
+  "private": true,
+  "path": "data/watch/properties"
+ }
+}

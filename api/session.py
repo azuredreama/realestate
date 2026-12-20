@@ -1,0 +1,36 @@
+"""Sign in with the passcode (POST), see whether you're signed in (GET), sign out (DELETE)."""
+import hmac, os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _common import (Base, COOKIE, SESSION_DAYS, MAX_FAILS_PER_IP, LOCK_SECONDS, MAX_FAILS_GLOBAL,
+                     make_session, store)
+
+
+def _cookie(value, max_age):
+    secure = '; Secure' if os.environ.get('VERCEL') else ''
+    return ('Set-Cookie', f'{COOKIE}={value}; Path=/; HttpOnly; SameSite=Lax; Max-Age={max_age}{secure}')
+
+
+class handler(Base):
+    def get(self):
+        self.send(200, {'signed_in': self.signed_in()})
+
+    def post(self):
+        want = os.environ.get('APP_PASSCODE', '')
+        if not want:
+            return self.send(503, {'error': 'Sign-in is not set up yet (APP_PASSCODE).'})
+        db, ip_key = store(), 'fail:' + self.ip()
+        if int(db.cmd('GET', ip_key) or 0) >= MAX_FAILS_PER_IP or int(db.cmd('GET', 'fail:all') or 0) >= MAX_FAILS_GLOBAL:
+            return self.send(429, {'error': 'Too many wrong tries. Wait 15 minutes and try again.'})
+        body = self.body_json() or {}
+        got = str(body.get('passcode') or '')[:100]
+        if not hmac.compare_digest(got.encode(), want.encode()):
+            if db.cmd('INCR', ip_key) == 1:
+                db.cmd('EXPIRE', ip_key, LOCK_SECONDS)
+            if db.cmd('INCR', 'fail:all') == 1:
+                db.cmd('EXPIRE', 'fail:all', 3600)
+            return self.send(401, {'error': "That passcode isn't right."})
+        db.cmd('DEL', ip_key)
+        self.send(200, {'signed_in': True}, headers=[_cookie(make_session(), SESSION_DAYS * 86400)])
+
+    def delete(self):
+        self.send(200, {'signed_in': False}, headers=[_cookie('', 0)])

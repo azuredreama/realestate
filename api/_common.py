@@ -1,0 +1,247 @@
+"""Shared code for the tracker's API functions: storage, sign-in and small HTTP helpers.
+
+Storage is Upstash Redis (added to the Vercel project from its Storage tab), reached over its REST API.
+Without Upstash settings (local development) it falls back to a JSON file next to this folder.
+
+Settings (Vercel project > Settings > Environment Variables):
+  APP_PASSCODE        the passcode that signs you in
+  SESSION_SECRET      any long random text; signs the sign-in cookie
+  REFRESH_TOKEN       long random text; lets the weekly refresh send data to the app
+  PROPRADAR_API_KEY   your PropRadar key, used only by lookup.py
+  CRON_SECRET         long random text; Vercel sends it with the daily re-check
+  KV_REST_API_URL / KV_REST_API_TOKEN (or UPSTASH_REDIS_REST_URL / _TOKEN), set by the Upstash integration
+"""
+import hashlib, hmac, json, os, threading, time, urllib.request
+from http.server import BaseHTTPRequestHandler
+from urllib.parse import urlparse, parse_qs
+
+COOKIE = 'mt_session'
+SESSION_DAYS = 180
+MAX_FAILS_PER_IP = 5          # wrong passcodes before that address is locked out
+LOCK_SECONDS = 15 * 60
+MAX_FAILS_GLOBAL = 30         # wrong passcodes from anywhere, per hour, before sign-in pauses
+
+# Collections the page may read and write, and the datasets that only the signed-in owner may read.
+COLLECTIONS = {'data/watch/properties', 'data/sales/rows'}
+PRIVATE_DATASETS = {'watchlist', 'my_sales', 'property_details', 'property_research', 'propradar_suburbs'}
+DATASET_IDS = PRIVATE_DATASETS | {
+    'attendance_signals', 'cash_rate', 'economy', 'events', 'housing_credit', 'melb_subregions',
+    'melb_weekly', 'my_suburbs', 'predictions', 'reiv_suburbs', 'school_zone', 'suburb_approvals', 'vic_lending'}
+
+
+# ---------- storage ----------
+
+class _FileStore:
+    """Tiny stand-in for Redis, for local development only."""
+    _lock = threading.Lock()
+
+    def __init__(self, path):
+        self.path = path
+
+    def _load(self):
+        try:
+            with open(self.path, encoding='utf-8') as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return {}
+
+    def cmd(self, *args):
+        op, key, rest = args[0].upper(), args[1], args[2:]
+        with self._lock:
+            db, now = self._load(), time.time()
+            ent = db.get(key)
+            if ent and ent.get('exp') and ent['exp'] < now:
+                ent = None; db.pop(key, None)
+            out = None
+            if op == 'GET':
+                out = ent['v'] if ent else None
+            elif op == 'SET':
+                nx = 'NX' in rest
+                if nx and ent:
+                    return None
+                exp = now + int(rest[rest.index('EX') + 1]) if 'EX' in rest else None
+                db[key] = {'v': rest[0], 'exp': exp}; out = 'OK'
+            elif op == 'DEL':
+                out = 1 if db.pop(key, None) else 0
+            elif op == 'INCR':
+                v = int(ent['v']) + 1 if ent else 1
+                db[key] = {'v': str(v), 'exp': ent.get('exp') if ent else None}; out = v
+            elif op == 'EXPIRE':
+                if ent:
+                    ent['exp'] = now + int(rest[0]); db[key] = ent
+                out = 1 if ent else 0
+            elif op == 'HSET':
+                h = ent['v'] if ent else {}
+                h[rest[0]] = rest[1]; db[key] = {'v': h, 'exp': None}; out = 1
+            elif op == 'HGETALL':
+                h = ent['v'] if ent else {}
+                out = [x for k, v in h.items() for x in (k, v)]
+            elif op == 'HDEL':
+                h = ent['v'] if ent else {}
+                out = 1 if h.pop(rest[0], None) is not None else 0
+                if ent:
+                    db[key] = {'v': h, 'exp': None}
+            else:
+                raise ValueError(op)
+            with open(self.path, 'w', encoding='utf-8') as f:
+                json.dump(db, f)
+            return out
+
+
+class _Upstash:
+    def __init__(self, url, token):
+        self.url, self.token = url.rstrip('/'), token
+
+    def cmd(self, *args):
+        req = urllib.request.Request(self.url, data=json.dumps([str(a) for a in args]).encode(),
+                                     headers={'Authorization': 'Bearer ' + self.token,
+                                              'Content-Type': 'application/json'})
+        with urllib.request.urlopen(req, timeout=15) as r:
+            body = json.load(r)
+        if 'error' in body:
+            raise RuntimeError('storage error')
+        return body.get('result')
+
+
+def store():
+    url = os.environ.get('KV_REST_API_URL') or os.environ.get('UPSTASH_REDIS_REST_URL')
+    tok = os.environ.get('KV_REST_API_TOKEN') or os.environ.get('UPSTASH_REDIS_REST_TOKEN')
+    if url and tok:
+        return _Upstash(url, tok)
+    if os.environ.get('VERCEL'):
+        raise RuntimeError('Storage is not set up: add Upstash Redis to the project.')
+    return _FileStore(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), '.devstore.json'))
+
+
+def get_rows(coll):
+    flat = store().cmd('HGETALL', 'rows:' + coll) or []
+    out = []
+    for k, v in zip(flat[::2], flat[1::2]):
+        try:
+            out.append({'id': k, 'data': json.loads(v) if isinstance(v, str) else v})
+        except ValueError:
+            pass
+    return out
+
+
+def get_csv(ds):
+    return store().cmd('GET', 'csv:' + ds)
+
+
+def put_csv(ds, text):
+    store().cmd('SET', 'csv:' + ds, text)
+    store().cmd('SET', 'csvat:' + ds, time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()))
+
+
+# ---------- sign-in ----------
+
+def _secret():
+    s = os.environ.get('SESSION_SECRET')
+    if not s:
+        if os.environ.get('VERCEL'):
+            raise RuntimeError('SESSION_SECRET is not set.')
+        s = 'local-dev-only'
+    return s.encode()
+
+
+def make_session():
+    exp = str(int(time.time()) + SESSION_DAYS * 86400)
+    sig = hmac.new(_secret(), exp.encode(), hashlib.sha256).hexdigest()
+    return f'{exp}.{sig}'
+
+
+def valid_session(value):
+    try:
+        exp, sig = value.split('.', 1)
+        good = hmac.new(_secret(), exp.encode(), hashlib.sha256).hexdigest()
+        return hmac.compare_digest(sig, good) and int(exp) > time.time()
+    except (ValueError, AttributeError):
+        return False
+
+
+class Base(BaseHTTPRequestHandler):
+    """Each API file defines `class handler(Base)` with get/post/delete methods."""
+
+    def log_message(self, *a):
+        pass
+
+    # --- request helpers
+    @property
+    def url(self):
+        return urlparse(self.path)
+
+    def q(self, name, default=''):
+        return (parse_qs(self.url.query).get(name) or [default])[0]
+
+    def body_bytes(self, limit=5_000_000):
+        n = int(self.headers.get('Content-Length') or 0)
+        if n > limit:
+            raise ValueError('too large')
+        return self.rfile.read(n) if n else b''
+
+    def body_json(self):
+        try:
+            return json.loads(self.body_bytes() or b'{}')
+        except ValueError:
+            return None
+
+    def cookie(self, name):
+        for part in (self.headers.get('Cookie') or '').split(';'):
+            k, _, v = part.strip().partition('=')
+            if k == name:
+                return v
+        return None
+
+    def ip(self):
+        return (self.headers.get('X-Forwarded-For') or self.client_address[0] or '?').split(',')[0].strip()
+
+    def signed_in(self):
+        return valid_session(self.cookie(COOKIE))
+
+    def token_ok(self, env_name):
+        want = os.environ.get(env_name)
+        got = (self.headers.get('Authorization') or '')
+        return bool(want) and hmac.compare_digest(got, 'Bearer ' + want)
+
+    def same_origin(self):
+        """Blocks other sites from making a signed-in browser change things here."""
+        origin = self.headers.get('Origin')
+        if not origin:
+            return True
+        return urlparse(origin).netloc == self.headers.get('Host')
+
+    # --- responses
+    def send(self, code, body=b'', ctype='application/json', headers=()):
+        if isinstance(body, (dict, list)):
+            body = json.dumps(body).encode()
+        elif isinstance(body, str):
+            body = body.encode()
+        self.send_response(code)
+        self.send_header('Content-Type', ctype + ('; charset=utf-8' if 'json' in ctype or 'text' in ctype else ''))
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('X-Content-Type-Options', 'nosniff')
+        for k, v in headers:
+            self.send_header(k, v)
+        self.send_header('Content-Length', str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _run(self, name):
+        fn = getattr(self, name, None)
+        if fn is None:
+            return self.send(405, {'error': 'method not allowed'})
+        if name != 'get' and not self.same_origin():
+            return self.send(403, {'error': 'wrong origin'})
+        try:
+            fn()
+        except Exception as e:  # never leak details or secrets
+            self.send(500, {'error': type(e).__name__})
+
+    def do_GET(self):
+        self._run('get')
+
+    def do_POST(self):
+        self._run('post')
+
+    def do_DELETE(self):
+        self._run('delete')

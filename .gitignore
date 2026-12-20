@@ -1,0 +1,7 @@
+.devstore.json
+.env*
+__pycache__/
+.vercel/
+seed/
+.venv/
+data/

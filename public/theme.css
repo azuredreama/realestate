@@ -1,0 +1,110 @@
+/* The look the page was written against (the Claude dashboard's tokens), in light and dark. */
+:root {
+  color-scheme: light dark;
+  --font-anthropic-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-anthropic-serif: 'Source Serif 4', Georgia, 'Times New Roman', serif;
+
+  --color-bg: light-dark(#faf9f5, #1f1e1d);
+  --color-panel: light-dark(#ffffff, #2a2927);
+  --color-fg: light-dark(#1f1e1d, #f2f0ea);
+  --color-fg-muted: light-dark(#5e5d59, #b5b2a9);
+  --color-border-line: light-dark(#e6e3da, #3d3b37);
+  --color-ok: light-dark(#2f7d4f, #6cc28f);
+  --color-warn: light-dark(#a86400, #e3a34a);
+  --color-bad: light-dark(#b3261e, #f08a80);
+
+  --cds-font-size-caption: 0.8125rem;
+  --cds-font-size-body: 0.9375rem;
+  --cds-font-size-heading: 1.125rem;
+  --cds-font-size-title: clamp(1.75rem, 1.3rem + 1.6vw, 2.375rem);
+  --cds-font-weight-medium: 560;
+
+  --cds-gap-xs: 4px;  --cds-gap-sm: 8px;  --cds-gap-md: 16px;  --cds-gap-lg: 24px;  --cds-gap-xl: 32px;
+  --cds-pad-xs: 4px;  --cds-pad-sm: 8px;  --cds-pad-md: 12px;  --cds-pad-lg: 20px;  --cds-pad-xl: 28px;
+  --cds-radius: 10px;
+
+  --cds-chart-muted: light-dark(#b9b5aa, #5c5a55);
+  --cds-chart-grid: light-dark(#ece9e1, #34322f);
+  --cds-chart-axis: light-dark(#cfcbc0, #4a4844);
+  --cds-chart-reference: light-dark(#8d897e, #8f8b82);
+  --cds-chart-status-critical: light-dark(#c53030, #f08a80);
+  --cds-text-secondary: var(--color-fg-muted);
+  --cds-surface-popover: var(--color-panel);
+  --cds-border: var(--color-border-line);
+  --cds-shadow-popover: 0 6px 24px rgb(0 0 0 / 0.14);
+  --cds-dur-slow: 400ms;
+  --cds-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+* { box-sizing: border-box; }
+html { scroll-padding-top: 72px; }
+body {
+  margin: 0; background: var(--color-bg); color: var(--color-fg);
+  font: var(--cds-font-size-body)/1.5 var(--font-anthropic-sans);
+  -webkit-font-smoothing: antialiased; overflow-x: clip;
+}
+a { color: inherit; }
+:focus-visible { outline: 2px solid #2b6cb0; outline-offset: 2px; }
+
+/* Top bar */
+.app-bar {
+  position: sticky; top: 0; z-index: 20;
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 10px clamp(16px, 4vw, 40px);
+  background: color-mix(in srgb, var(--color-bg) 88%, transparent);
+  backdrop-filter: blur(8px); border-bottom: 1px solid var(--color-border-line);
+}
+.app-name { font-family: var(--font-anthropic-serif); font-size: 1.05rem; margin: 0; }
+.app-btn {
+  font: inherit; min-height: 44px; padding: 8px 16px; border-radius: 8px; cursor: pointer;
+  border: 1px solid var(--color-border-line); background: var(--color-panel); color: var(--color-fg);
+}
+.app-btn-primary { background: var(--color-fg); color: var(--color-bg); border-color: var(--color-fg); }
+.app-btn:disabled { opacity: 0.6; cursor: default; }
+.app-msg { color: var(--color-bad); min-height: 1.5em; margin: 0; }
+
+/* Passcode screen: the first thing anyone sees */
+.gate {
+  min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 24px;
+  background:
+    radial-gradient(120% 80% at 50% 0%, color-mix(in srgb, #2b6cb0 14%, transparent), transparent 60%),
+    var(--color-bg);
+}
+.gate[hidden], .app-bar[hidden], #dash-root[hidden] { display: none; }
+.gate-card {
+  width: min(100%, 380px); display: grid; gap: 10px;
+  background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: 16px;
+  padding: 32px 28px; box-shadow: 0 12px 40px rgb(0 0 0 / 0.08);
+}
+.gate-title { font-family: var(--font-anthropic-serif); font-weight: 400; font-size: 1.75rem; line-height: 1.1; margin: 0; }
+.gate-sub { color: var(--color-fg-muted); margin: 0 0 8px; }
+.gate-label { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+.gate-card input {
+  font: inherit; font-size: 20px; letter-spacing: 0.3em; text-align: center; width: 100%;
+  padding: 10px 12px; min-height: 48px; border-radius: 10px;
+  border: 1px solid var(--color-border-line); background: var(--color-bg); color: var(--color-fg);
+}
+.gate-btn { width: 100%; min-height: 48px; font-weight: 600; }
+
+#dash-root { max-width: 1240px; margin: 0 auto; padding: clamp(16px, 4vw, 40px); }
+
+/* Things the dashboard template provided */
+.dash-select {
+  font: inherit; font-size: 16px; min-height: 40px; padding: 6px 32px 6px 10px; border-radius: 8px;
+  border: 1px solid var(--color-border-line); background-color: var(--color-panel); color: var(--color-fg);
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23888' stroke-width='1.6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 10px center;
+}
+.dash-skeleton { position: relative; color: transparent !important; min-height: 1.2em; }
+.dash-skeleton > * { visibility: hidden; }
+.dash-skeleton::after {
+  content: ''; position: absolute; inset: 15% 0; border-radius: 6px; max-width: 8em;
+  background: linear-gradient(90deg, var(--cds-chart-grid), var(--color-border-line), var(--cds-chart-grid));
+  background-size: 200% 100%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dash-skeleton::after { animation: dash-shimmer 1.4s linear infinite; }
+  @keyframes dash-shimmer { to { background-position: -200% 0; } }
+}
+@media print { .app-bar { display: none; } }
