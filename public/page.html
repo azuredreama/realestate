@@ -323,6 +323,43 @@
 @keyframes mt-s32-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 @keyframes mt-s32-blink { 50% { opacity: 0; } }
 .mt-s32-new .mt-s32-badge { animation: mt-s32-glow 1.4s ease-out 2; }
+/* a finished review: a list row (icon, title and muted details, a tally bar, an Open control), not a big badge */
+.mt-s32-st-done { border-left-width: 3px; }
+.mt-s32-row { all: unset; box-sizing: border-box; width: 100%; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 14px;
+  padding: 12px 14px; cursor: pointer; border-radius: var(--cds-radius); }
+.mt-s32-row:hover { background: color-mix(in srgb, var(--color-fg) 4%, transparent); }
+.mt-s32-row:focus-visible { outline: 2px solid var(--mt-a); outline-offset: -2px; }
+.mt-s32-vico { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 15px; line-height: 1;
+  color: var(--st); background: color-mix(in srgb, var(--st) 16%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--st) 40%, transparent); }
+.mt-s32-main { display: grid; gap: 3px; min-width: 0; }
+.mt-s32-title { font-weight: var(--cds-font-weight-medium); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mt-s32-sub { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mt-s32-verdict { color: var(--st); font-weight: var(--cds-font-weight-medium); }
+.mt-s32-tally { display: grid; gap: 5px; width: 190px; }
+.mt-s32-tbar { display: flex; gap: 2px; height: 6px; border-radius: 3px; overflow: hidden; background: var(--color-border-line); }
+.mt-s32-tbar i { display: block; min-width: 4px; }
+.mt-s32-tbar .r { background: var(--cds-chart-status-critical, #c62828); }
+.mt-s32-tbar .a { background: var(--cds-chart-status-warning, #e0a100); }
+.mt-s32-tbar .g { background: var(--color-ok, #2f7d32); }
+.mt-s32-tnum { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--color-fg-muted); white-space: nowrap; }
+.mt-s32-tnum b { font-weight: 700; margin-right: 2px; }
+.mt-s32-tnum .r b { color: var(--cds-chart-status-critical, #c62828); }
+.mt-s32-tnum .a b { color: var(--cds-chart-status-warning, #e0a100); }
+.mt-s32-tnum .g b { color: var(--color-ok, #2f7d32); }
+.mt-s32-open { display: inline-flex; align-items: center; gap: 6px; font-size: var(--cds-font-size-caption); font-weight: var(--cds-font-weight-medium); color: var(--mt-a);
+  padding: 5px 10px; border-radius: 999px; border: 1px solid var(--mt-a-line); white-space: nowrap; }
+.mt-s32-row:hover .mt-s32-open { background: var(--mt-a-soft); }
+.mt-s32-open svg { transition: transform .2s; }
+.mt-s32-row[aria-expanded="true"] .mt-s32-open svg { transform: rotate(180deg); }
+.mt-s32-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--color-border-line); }
+.mt-s32-link { all: unset; cursor: pointer; font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); text-decoration: underline; text-underline-offset: 2px; }
+.mt-s32-link:hover { color: var(--cds-chart-status-critical, #c62828); }
+.mt-s32-link:focus-visible { outline: 2px solid var(--mt-a); }
+.mt-s32-new .mt-s32-vico { animation: mt-s32-glow 1.4s ease-out 2; }
+@media (max-width: 640px) {
+  .mt-s32-row { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .mt-s32-tally { grid-column: 2 / -1; grid-row: 2; width: auto; }
+}
 @keyframes mt-s32-spin { to { transform: rotate(360deg); } }
 @keyframes mt-s32-pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .35; transform: scale(.7); } }
 @keyframes mt-s32-ring { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--st) 60%, transparent); } 100% { box-shadow: 0 0 0 10px transparent; } }
@@ -3319,11 +3356,58 @@ document.querySelectorAll('a[href="#notes"], a[href="#words"]').forEach((a) => a
     return box;
   };
 
+  const GLYPH = { green: '\u2713', amber: '!', red: '\u00d7' };
+  const chevron = () => { const t = document.createElement('template'); t.innerHTML = '<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>'; return t.content.firstChild; };
+  const deleteReview = async (r, btn) => {
+    if (!confirm('Delete this Section 32 review and the uploaded PDF? This can\u2019t be undone.')) return;
+    btn.disabled = true; try { await (await claude.use('db')).s32.remove(r.id); } catch { btn.disabled = false; }
+  };
+  // a finished review: one row you can open, like a list of checks
+  const doneItem = (r, homes, el) => {
+    const rep = r.report || {};
+    const w = r.watch_id && homes.find((h) => h.id === r.watch_id);
+    const title = rep.property || r.address || (w ? mt.homeLabel(w) : '') || r.filename || 'Section 32';
+    const row = mk('button', 'mt-s32-row'); row.type = 'button';
+    const vico = mk('span', 'mt-s32-vico', GLYPH[rep.overall] || '\u2713'); vico.setAttribute('aria-hidden', 'true');
+    const main = mk('span', 'mt-s32-main');
+    main.appendChild(mk('span', 'mt-s32-title', title));
+    const sub = mk('span', 'mt-s32-sub');
+    sub.append(mk('span', 'mt-s32-verdict', LABEL[rep.overall] || 'Reviewed'), document.createTextNode(` \u00b7 ${r.filename || ''} \u00b7 ${day(r.finished_at || r.uploaded_at)}`));
+    main.appendChild(sub);
+    const n = { r: (rep.red_flags || []).length, a: (rep.amber_flags || []).length, g: (rep.green_flags || []).length };
+    const tally = mk('span', 'mt-s32-tally');
+    const bar = mk('span', 'mt-s32-tbar');
+    ['r', 'a', 'g'].forEach((k) => { if (n[k]) { const i = mk('i', k); i.style.flex = String(n[k]); bar.appendChild(i); } });
+    const nums = mk('span', 'mt-s32-tnum');
+    [['r', 'red'], ['a', 'to check'], ['g', 'good']].forEach(([k, t]) => { const x = mk('span', k); x.append(mk('b', null, String(n[k])), document.createTextNode(t)); nums.appendChild(x); });
+    tally.append(bar, nums);
+    const openLbl = mk('span', 'mt-s32-open');
+    const lbl = mk('span', null, open.has(r.id) ? 'Hide' : 'Open review');
+    openLbl.append(lbl, chevron());
+    row.append(vico, main, tally, openLbl);
+    row.setAttribute('aria-label', `${title}: ${LABEL[rep.overall] || 'Reviewed'}, ${n.r} red flags, ${n.a} to check, ${n.g} good signs. ${open.has(r.id) ? 'Hide' : 'Open'} the review.`);
+    el.appendChild(row);
+    const body = report(rep, r.notes); body.hidden = !open.has(r.id);
+    const foot = mk('div', 'mt-s32-foot');
+    const del = mk('button', 'mt-s32-link', 'Delete this review'); del.type = 'button';
+    del.addEventListener('click', () => deleteReview(r, del));
+    foot.appendChild(del); body.appendChild(foot);
+    el.appendChild(body);
+    row.setAttribute('aria-expanded', String(open.has(r.id)));
+    row.addEventListener('click', () => {
+      if (open.has(r.id)) open.delete(r.id); else open.add(r.id);
+      const on = open.has(r.id);
+      body.hidden = !on; row.setAttribute('aria-expanded', String(on)); lbl.textContent = on ? 'Hide' : 'Open review';
+    });
+    return el;
+  };
+
   const item = (r, homes) => {
     const el = mk('div', `mt-s32-item mt-s32-st-${r.status}${r.report && r.report.overall ? ` mt-s32-v-${r.report.overall}` : ''}`);
     const was = lastStatus.get(r.id);
     if (was && was !== 'done' && r.status === 'done') el.classList.add('mt-s32-new');
     lastStatus.set(r.id, r.status);
+    if (r.status === 'done') return doneItem(r, homes, el);
     const head = mk('div', 'mt-s32-head'); head.tabIndex = 0; head.setAttribute('role', 'button');
     const rep = r.report || {};
     const w = r.watch_id && homes.find((h) => h.id === r.watch_id);
@@ -3356,11 +3440,7 @@ document.querySelectorAll('a[href="#notes"], a[href="#words"]').forEach((a) => a
     }
     const del = mk('button', 'mt-btn', 'Delete'); del.type = 'button';
     del.setAttribute('aria-label', `Delete the Section 32 review for ${name.textContent}`);
-    del.addEventListener('click', async (ev) => {
-      ev.stopPropagation();
-      if (!confirm('Delete this Section 32 review and the uploaded PDF? This can\u2019t be undone.')) return;
-      del.disabled = true; try { await (await claude.use('db')).s32.remove(r.id); } catch { del.disabled = false; }
-    });
+    del.addEventListener('click', (ev) => { ev.stopPropagation(); deleteReview(r, del); });
     act.appendChild(del);
     head.appendChild(act);
     el.appendChild(head);

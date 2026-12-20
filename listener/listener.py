@@ -500,8 +500,7 @@ class Reviewer:
         report, why = None, ''
         for attempt in range(1, self.ATTEMPTS + 1):
             sid = state.get('session_id')
-            cmd = [self.claude, '-p', '--output-format', 'stream-json', '--verbose', '--allowedTools', 'Read',
-                   '--disallowedTools', 'Bash,Edit,Write,MultiEdit,NotebookEdit,WebFetch,WebSearch,Task']
+            cmd = self.base_cmd()
             if sid:
                 cmd += ['--resume', sid]
             if self.cfg.get('S32_MODEL'):
@@ -538,6 +537,14 @@ class Reviewer:
         with open(done_file, 'w', encoding='utf-8') as f:
             json.dump(report, f, indent=1)
         self.finish(r, rid, row, report, secs, label)
+
+    # No --allowedTools: Claude Code may then read files in its own folder (the review's) but is refused anything
+    # outside it (tested). "--allowedTools Read" would let it read any file on the PC, e.g. listener/.env.
+    # Everything else (commands, editing, the web, sub-agents) is switched off outright.
+    NO_TOOLS = 'Bash,Edit,Write,MultiEdit,NotebookEdit,WebFetch,WebSearch,Task,Glob,Grep,TodoWrite'
+
+    def base_cmd(self):
+        return [self.claude, '-p', '--output-format', 'stream-json', '--verbose', '--disallowedTools', self.NO_TOOLS]
 
     ATTEMPTS = 3
     STALL = 10 * 60          # seconds without any output from Claude Code before it's treated as stuck
