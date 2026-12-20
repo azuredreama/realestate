@@ -231,6 +231,10 @@
 .mt-wl-view { color: var(--mt-a); font-size: var(--cds-font-size-caption); font-weight: var(--cds-font-weight-medium); white-space: nowrap; }
 .mt-badge-on { background: var(--color-ok, #2f7d32); border-color: var(--color-ok, #2f7d32); color: var(--color-panel); }
 .mt-input:focus { outline: 2px solid var(--mt-a); outline-offset: 1px; border-color: var(--mt-a); }
+.mt-wl-field[hidden] { display: none; }
+.mt-wl-dev { float: right; font-size: 11px; color: var(--color-fg-muted); opacity: .45; cursor: pointer; user-select: none; }
+.mt-wl-dev:hover, .mt-wl-dev:focus-within { opacity: .9; }
+.mt-wl-dev input { width: 11px; height: 11px; margin: 0 3px 0 0; vertical-align: -1px; }
 .mt-wl-form { background: var(--mt-a-soft); border: 1px solid var(--mt-a-line); border-radius: var(--cds-radius); padding: var(--cds-pad-md, 12px); }
 .mt a { color: var(--mt-a); }
 .mt-src a, .mt-table a { color: inherit; }
@@ -737,21 +741,26 @@
     <div class="mt-group" id="g-watched">
       <div class="mt-group-head">
         <h2 class="mt-gh">Watched properties</h2>
-        <p class="mt-sub">Homes you're keeping an eye on. Paste a listing link, then click a home for its block, planning, flood, school zone and what's nearby.</p>
+        <p class="mt-sub">Homes you're keeping an eye on. Add an address, then click a home for its block, planning, flood, school zone and what's nearby.</p>
       </div>
       <section id="watched" class="mt-card" data-embeddable>
         <h2>Your watchlist</h2>
-        <p class="mt-note">Add a home you want to keep an eye on by pasting its listing link from Domain, realestate.com.au or Homely. Within about 2 hours (checks run every 2 hours from 7am to 11pm) it's looked up on PropRadar (a property data service, free for a small number of lookups each month): its type, bedrooms, bathrooms, car spaces, land size, which school zone it's in, and whether it's for sale, withdrawn or sold. Prices and valuations need a paid PropRadar plan, so they aren't shown. PropRadar only holds homes that are for sale now or sold recently; a home that isn't on the market is searched again every 4 weeks, so you'll see when it's listed.</p>
+        <p class="mt-note">Add a home you want to keep an eye on. Within about 2 hours (checks run every 2 hours from 7am to 11pm) it's looked up on PropRadar (a property data service, free for a small number of lookups each month): its type, bedrooms, bathrooms, car spaces, land size, which school zone it's in, and whether it's for sale, withdrawn or sold. Prices and valuations need a paid PropRadar plan, so they aren't shown. PropRadar only holds homes that are for sale now or sold recently; a home that isn't on the market is searched again every 4 weeks, so you'll see when it's listed.</p>
         <form class="mt-wl-form" data-mt-wl novalidate>
-          <label class="mt-wl-field mt-wl-wide"><span class="mt-seg-label">Listing link (Domain, realestate.com.au or Homely)</span><input type="url" class="mt-input" name="url" maxlength="400" autocomplete="off" placeholder="https://www.domain.com.au/12-smith-street-richmond-vic-3121-2019283746"></label>
+          <label class="mt-wl-field mt-wl-wide" data-mt-wl-mode="address"><span class="mt-seg-label">Street address</span><input type="text" class="mt-input" name="address" maxlength="120" autocomplete="off" placeholder="e.g. 12 Smith Street"></label>
+          <label class="mt-wl-field" data-mt-wl-mode="address"><span class="mt-seg-label">Postcode</span><input type="text" class="mt-input" name="postcode" maxlength="4" inputmode="numeric" autocomplete="off" placeholder="3104"></label>
+          <label class="mt-wl-field" data-mt-wl-mode="address"><span class="mt-seg-label">Suburb (optional)</span><input type="text" class="mt-input" name="suburb" maxlength="60" autocomplete="off" placeholder="Balwyn North"></label>
+          <label class="mt-wl-field mt-wl-wide" data-mt-wl-mode="link" hidden><span class="mt-seg-label">Listing link (Domain, realestate.com.au or Homely)</span><input type="url" class="mt-input" name="url" maxlength="400" autocomplete="off" placeholder="https://www.domain.com.au/12-smith-street-richmond-vic-3121-2019283746"></label>
           <label class="mt-wl-field mt-wl-wide"><span class="mt-seg-label">Note (optional)</span><input type="text" class="mt-input" name="note" maxlength="200" autocomplete="off" placeholder="e.g. saw it at an open home"></label>
           <button type="submit" class="mt-btn mt-btn-primary">+ Add to watchlist</button>
         </form>
-        <p class="mt-note" data-mt-wl-msg="bad" hidden>Paste a link to a home on Domain, realestate.com.au or Homely.</p>
+        <p class="mt-note" data-mt-wl-msg="bad" hidden>Enter a street address and a 4-digit postcode.</p>
+        <p class="mt-note" data-mt-wl-msg="badlink" hidden>Paste a link to a home on Domain, realestate.com.au or Homely.</p>
         <p class="mt-note" data-mt-wl-msg="saved" hidden>Added. It's now being looked up: see its row below for when the details will be ready.</p>
         <p class="mt-note" data-mt-wl-msg="noaddr" hidden>Added. realestate.com.au links don't include the street address, so its details will fill in once the home is saved with the browser extension.</p>
         <p class="mt-note" data-mt-wl-msg="dupe" hidden>That home is already on your watchlist.</p>
         <p class="mt-note" data-mt-wl-msg="unsaved" hidden>That wasn't saved. Only editors of this dashboard can change the watchlist.</p>
+        <label class="mt-wl-dev"><input type="checkbox" data-mt-wl-dev> dev</label>
         <div class="mt-table-wrap">
           <table class="mt-table" data-source="watchlist" data-row-key="id">
             <thead><tr>
@@ -2445,17 +2454,43 @@ mt.lookingUp = (text) => {
 (() => {
   const WL = 'data/watch/properties';
   const show = (which) => document.querySelectorAll('[data-mt-wl-msg]').forEach((p) => { p.hidden = p.getAttribute('data-mt-wl-msg') !== which; });
+  // "dev" switches the form from an address (looked up with PropRadar credits) to a listing link.
+  const DEV_KEY = 'mt-wl-dev';
+  const devOn = () => { try { return localStorage.getItem(DEV_KEY) === '1'; } catch { return false; } };
+  const setMode = () => {
+    const dev = devOn();
+    document.querySelectorAll('[data-mt-wl-mode]').forEach((el) => { el.hidden = el.getAttribute('data-mt-wl-mode') !== (dev ? 'link' : 'address'); });
+    document.querySelectorAll('[data-mt-wl-dev]').forEach((c) => { c.checked = dev; });
+  };
+  document.querySelectorAll('[data-mt-wl-dev]').forEach((c) => c.addEventListener('change', () => {
+    try { localStorage.setItem(DEV_KEY, c.checked ? '1' : '0'); } catch {}
+    show(''); setMode();
+  }));
+  setMode();
   document.querySelectorAll('form[data-mt-wl]').forEach((form) => {
     form.addEventListener('submit', async (ev) => {
       ev.preventDefault();
       const f = (n) => (form.elements[n] ? String(form.elements[n].value || '').trim() : '');
+      if (!devOn()) {
+        const address = f('address').slice(0, 120), postcode = f('postcode').replace(/\D/g, '');
+        if (!address || postcode.length !== 4) { show('bad'); return; }
+        const btn = form.querySelector('button'); if (btn) btn.disabled = true;
+        try {
+          const db = await claude.use('db');
+          await db.collection(WL).add({ address, postcode, suburb: f('suburb').slice(0, 60), note: f('note').slice(0, 200), added_at: new Date().toISOString() });
+          ['address', 'postcode', 'suburb', 'note'].forEach((n) => { if (form.elements[n]) form.elements[n].value = ''; });
+          show('saved');
+        } catch { show('unsaved'); }
+        if (btn) btn.disabled = false;
+        return;
+      }
       const url = f('url');
-      if (!/^https?:\/\/([a-z0-9-]+\.)*(domain|realestate|homely)\.com\.au\//i.test(url)) { show('bad'); return; }
+      if (!/^https?:\/\/([a-z0-9-]+\.)*(domain|realestate|homely)\.com\.au\//i.test(url)) { show('badlink'); return; }
       const btn = form.querySelector('button'); if (btn) btn.disabled = true;
       try {
         const db = await claude.use('db');
         const r = await db.watchLink(url, f('note').slice(0, 200));
-        if (r.error) show('bad');
+        if (r.error) show('badlink');
         else {
           ['url', 'note'].forEach((n) => { if (form.elements[n]) form.elements[n].value = ''; });
           show(!r.added ? 'dupe' : r.address ? 'saved' : 'noaddr');
