@@ -309,6 +309,17 @@
 .mt-s32-st-done .mt-s32-live li:last-child span::after { content: none; }
 .mt-s32-trail summary { cursor: pointer; color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); margin-top: 10px; }
 .mt-s32-trail .mt-s32-live { margin: 8px 0 0; }
+.mt-s32-live li.mt-s32-working { color: var(--st); font-style: italic; }
+.mt-s32-live li.mt-s32-working span::after { content: none !important; }
+.mt-s32-dots i { display: inline-block; width: 5px; height: 5px; margin: 0 1.5px; border-radius: 50%; background: currentColor; vertical-align: middle; animation: mt-s32-bounce 1.2s ease-in-out infinite; }
+.mt-s32-dots i:nth-child(2) { animation-delay: .15s; }
+.mt-s32-dots i:nth-child(3) { animation-delay: .3s; }
+.mt-s32-live li.mt-s32-stale { color: var(--cds-chart-status-warning, #e0a100); font-style: normal; }
+.mt-s32-live li.mt-s32-stale .mt-s32-dots { display: none; }
+.mt-s32-live { background-image: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--st) 9%, transparent) 50%, transparent 70%); background-size: 250% 100%; animation: mt-s32-sheen 3s linear infinite; }
+.mt-s32-st-done .mt-s32-live, .mt-s32-trail .mt-s32-live { animation: none; background-image: none; }
+@keyframes mt-s32-bounce { 0%, 80%, 100% { transform: translateY(0); opacity: .4; } 40% { transform: translateY(-4px); opacity: 1; } }
+@keyframes mt-s32-sheen { from { background-position: 125% 0; } to { background-position: -125% 0; } }
 @keyframes mt-s32-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 @keyframes mt-s32-blink { 50% { opacity: 0; } }
 .mt-s32-new .mt-s32-badge { animation: mt-s32-glow 1.4s ease-out 2; }
@@ -319,7 +330,7 @@
 @keyframes mt-s32-pop { 0% { transform: scale(.98); } 50% { transform: scale(1.01); } 100% { transform: none; } }
 @keyframes mt-s32-glow { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--st) 70%, transparent); } 100% { box-shadow: 0 0 0 12px transparent; } }
 @media (prefers-reduced-motion: reduce) {
-  .mt-s32-ico, .mt-s32-steps li.now::before, .mt-s32-bar.busy i, .mt-s32-new, .mt-s32-new .mt-s32-badge, .mt-s32-live li, .mt-s32-live li span::after { animation: none !important; }
+  .mt-s32-ico, .mt-s32-steps li.now::before, .mt-s32-bar.busy i, .mt-s32-new, .mt-s32-new .mt-s32-badge, .mt-s32-live li, .mt-s32-live li span::after, .mt-s32-live, .mt-s32-dots i { animation: none !important; }
   .mt-s32-bar.busy i { width: 100%; opacity: .6; }
 }
 @media (prefers-reduced-motion: reduce) { .mt-pagebtn, .mt-btn, .mt-tile { transition: none; } }
@@ -3179,13 +3190,35 @@ document.querySelectorAll('a[href="#notes"], a[href="#words"]').forEach((a) => a
       li.append(tm, mk('span', null, n.text));
       ol.appendChild(li);
     });
-    if (!notes.length) { const li = mk('li'); li.append(mk('time', null, ''), mk('span', null, r.status === 'analysing' ? 'Starting\u2026' : 'Waiting for the PC to pick it up\u2026')); ol.appendChild(li); }
+    if (r.status === 'analysing') ol.appendChild(working(r));
     seenNotes.set(r.id, (r.notes || []).length);
     box.appendChild(ol);
     return box;
   };
   // check for news every 4 s (not 15) while a review is running, or was uploaded in the last 10 minutes
   const busy = (r) => r.status === 'analysing' || (r.status === 'queued' && Date.now() - new Date(r.uploaded_at) < 600000);
+  const secs = (n) => { n = Math.max(0, Math.round(n)); return n < 60 ? `${n} s` : `${Math.floor(n / 60)} min ${String(n % 60).padStart(2, '0')} s`; };
+  const working = (r) => {
+    const li = mk('li', 'mt-s32-working');
+    const last = (r.notes && r.notes.length && r.notes[r.notes.length - 1].t) || r.started_at || r.uploaded_at;
+    li.dataset.since = last || '';
+    li.dataset.beat = r.beat || r.started_at || '';
+    const dots = mk('span', 'mt-s32-dots'); dots.append(mk('i'), mk('i'), mk('i'));
+    li.append(mk('time', null, ''), mk('span', null, ''), dots);
+    tickOne(li);
+    return li;
+  };
+  // Updated each second: time since the last note; and a warning if the PC hasn't checked in for 90 seconds
+  // (it sends a "still working" signal every 20 while Claude runs).
+  const tickOne = (li) => {
+    const now = Date.now(), quiet = (now - new Date(li.dataset.beat)) / 1000;
+    const stale = !isNaN(quiet) && quiet > 90;
+    li.classList.toggle('mt-s32-stale', stale);
+    li.lastElementChild.previousElementSibling.textContent = stale
+      ? `No word from the PC for ${secs(quiet)}. It may have stopped: restart the listener and the review starts again.`
+      : `Working \u00b7 ${secs((now - new Date(li.dataset.since)) / 1000)} since the last note`;
+  };
+  setInterval(() => document.querySelectorAll('.mt-s32-working').forEach(tickOne), 1000);
   const lastStatus = new Map();          // review id -> status last drawn, to celebrate one that just finished
   const ago = (iso) => { const m = Math.max(0, Math.round((Date.now() - new Date(iso)) / 60000)); return m < 1 ? 'just now' : m === 1 ? '1 min' : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`; };
   // keep "reviewing for N min" current while anything is in progress

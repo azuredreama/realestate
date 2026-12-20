@@ -39,11 +39,16 @@ class _FileStore:
         self.path = path
 
     def _load(self):
-        try:
-            with open(self.path, encoding='utf-8') as f:
-                return json.load(f)
-        except (OSError, ValueError):
-            return {}
+        # another process may be halfway through saving: try again rather than start from empty
+        for _ in range(20):
+            try:
+                with open(self.path, encoding='utf-8') as f:
+                    return json.load(f)
+            except FileNotFoundError:
+                return {}
+            except (OSError, ValueError):
+                time.sleep(0.05)
+        raise RuntimeError(f'{self.path} could not be read')
 
     def cmd(self, *args):
         op, key, rest = args[0].upper(), args[1], args[2:]
@@ -94,8 +99,17 @@ class _FileStore:
                     db[key] = {'v': h, 'exp': None}
             else:
                 raise ValueError(op)
-            with open(self.path, 'w', encoding='utf-8') as f:
+            if op in ('GET', 'HGET', 'HGETALL', 'EXISTS'):
+                return out                              # nothing changed: don't rewrite the file
+            tmp = f'{self.path}.{os.getpid()}.tmp'      # write whole, then swap in, so readers never see half a file
+            with open(tmp, 'w', encoding='utf-8') as f:
                 json.dump(db, f)
+            for _ in range(20):
+                try:
+                    os.replace(tmp, self.path)
+                    break
+                except PermissionError:               # Windows: a reader has it open for a moment
+                    time.sleep(0.05)
             return out
 
 

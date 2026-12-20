@@ -20,6 +20,10 @@ Setup: copy settings.example.txt to .env in this folder and fill it in. Then:
 Section 32 reviews: a Section 32 PDF uploaded in the app is reviewed here by Claude Code (installed and
 signed in to your Claude plan on this PC), and the review is saved back to the app. Claude Code may only
 read the PDF; it can't run commands, change files or go online. S32_REVIEW=no in .env turns this off.
+Each review keeps its own folder, listener/s32/<id>/: the PDF, notes.md (Claude's running notes), state.json
+(its Claude Code session) and review.json (the finished review). If Claude Code goes quiet for 10 minutes, or
+the listener is stopped partway, the review carries on in the same session instead of starting again; a
+finished review is never redone.
 
 Your command gets the home's details as JSON on its input, and as environment variables
 MT_ID, MT_URL (the listing link), MT_ADDRESS, MT_SUBURB and MT_POSTCODE. Treat them as plain
@@ -432,109 +436,231 @@ class Reviewer:
             return log('Section 32 review: Claude Code was not found. Install it (see settings.example.txt) '
                        'or set CLAUDE_CMD in listener/.env', 'ERROR')
 
-        # 1. the PDF, from its pieces
-        parts = int(row.get('parts') or 0)
-        chunks = [r.get(f's32:pdf:{rid}:{i}') for i in range(parts)]
-        if not parts or any(c is None for c in chunks):
-            row.update(status='failed', error='The uploaded file has expired or is incomplete. Upload it again.')
-            return self.save(r, rid, row)
+        # Everything about a review is kept in its own folder (listener/s32/<id>/): the PDF, state.json (Claude
+        # Code's session, to carry on after a stall or restart), notes.md (its running notes) and review.json (the
+        # finished review). So a review is never started over when it can be continued, and never redone once done.
         folder = os.path.join(self.DIR, rid)
         os.makedirs(folder, exist_ok=True)
-        name = re.sub(r'[^A-Za-z0-9 ._()-]+', '_', row.get('filename') or 'section32.pdf')[:80]
+        state = self.load_state(folder)
+        done_file = os.path.join(folder, 'review.json')
+        if os.path.exists(done_file):            # finished before, but not saved to the app (e.g. connection lost)
+            with open(done_file, encoding='utf-8') as f:
+                report = json.load(f)
+            log(f'Section 32 review {rid} was already finished on this PC; saving it to the app')
+            return self.finish(r, rid, row, report, state.get('seconds', 0), label)
+
+        # 1. the PDF: the copy on this PC, else from the pieces in storage
+        name = state.get('pdf') or re.sub(r'[^A-Za-z0-9 ._()-]+', '_', row.get('filename') or 'section32.pdf')[:80]
         if not name.lower().endswith('.pdf'):
             name += '.pdf'
-        pdf = b''.join(base64.b64decode(c) for c in chunks)
-        if not pdf.startswith(b'%PDF'):
-            row.update(status='failed', error="That file isn't a PDF.")
-            return self.save(r, rid, row)
-        with open(os.path.join(folder, name), 'wb') as f:
-            f.write(pdf)
-        row.update(status='analysing', started_at=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), error='')
+        path = os.path.join(folder, name)
+        if not os.path.exists(path):
+            parts = int(row.get('parts') or 0)
+            chunks = [r.get(f's32:pdf:{rid}:{i}') for i in range(parts)]
+            if not parts or any(c is None for c in chunks):
+                row.update(status='failed', error='The uploaded file has expired or is incomplete. Upload it again.')
+                return self.save(r, rid, row)
+            pdf = b''.join(base64.b64decode(c) for c in chunks)
+            if not pdf.startswith(b'%PDF'):
+                row.update(status='failed', error="That file isn't a PDF.")
+                return self.save(r, rid, row)
+            with open(path, 'wb') as f:
+                f.write(pdf)
+        state['pdf'] = name
+        resuming = bool(state.get('session_id'))
+        if resuming:
+            row['notes'] = state.get('notes') or row.get('notes') or []
+        else:
+            row['notes'] = []
+        row.update(status='analysing', error='',
+                   started_at=row.get('started_at') if resuming and row.get('started_at') else time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()))
         self.save(r, rid, row)
-        log(f'Section 32 review {rid} started: {label} ({len(pdf) / 1e6:.1f} MB, saved to {folder})')
+        self.save_state(folder, state)
+        log(f'Section 32 review {rid} {"carrying on" if resuming else "started"}: {label} '
+            f'({os.path.getsize(path) / 1e6:.1f} MB, in {folder})')
 
-        # 2. Claude Code reads it and writes the review
+        # 2. Claude Code reads it and writes the review; after a stall it carries on in the same session
         with open(self.PROMPT, encoding='utf-8') as f:
             prompt = f.read().format(filename=name)
-        cmd = [self.claude, '-p', '--output-format', 'stream-json', '--verbose', '--allowedTools', 'Read',
-               '--disallowedTools', 'Bash,Edit,Write,MultiEdit,NotebookEdit,WebFetch,WebSearch,Task']
-        if self.cfg.get('S32_MODEL'):
-            cmd += ['--model', self.cfg['S32_MODEL']]
-        debug(f'  Running: {subprocess.list2cmdline(cmd)}\n  in: {folder}')
         env = dict(os.environ)
         if self.cfg.get('CLAUDE_CODE_OAUTH_TOKEN'):
             env['CLAUDE_CODE_OAUTH_TOKEN'] = self.cfg['CLAUDE_CODE_OAUTH_TOKEN']
         debug('  Signed in with: ' + ('CLAUDE_CODE_OAUTH_TOKEN from .env' if self.cfg.get('CLAUDE_CODE_OAUTH_TOKEN')
                                       else "Claude Code's own saved sign-in"))
         t = time.time()
-        final, why, gone = self.run_live(cmd, prompt, folder, env, r, rid, row)
-        secs = time.time() - t
-        if gone:
-            return log(f'Section 32 review {rid} was deleted while it was being reviewed, so it was stopped')
-        report, why = self.parse(final) if final else (None, why)
+        report, why = None, ''
+        for attempt in range(1, self.ATTEMPTS + 1):
+            sid = state.get('session_id')
+            cmd = [self.claude, '-p', '--output-format', 'stream-json', '--verbose', '--allowedTools', 'Read',
+                   '--disallowedTools', 'Bash,Edit,Write,MultiEdit,NotebookEdit,WebFetch,WebSearch,Task']
+            if sid:
+                cmd += ['--resume', sid]
+            if self.cfg.get('S32_MODEL'):
+                cmd += ['--model', self.cfg['S32_MODEL']]
+            debug(f'  Attempt {attempt}: {subprocess.list2cmdline(cmd)}\n  in: {folder}')
+            if sid:
+                self.add_note(r, rid, row, folder, state, 'Carrying on from where the review stopped.')
+            final, why, gone, stalled = self.run_live(cmd, self.CONTINUE if sid else prompt, folder, env, r, rid, row, state)
+            if gone:
+                return log(f'Section 32 review {rid} was deleted while it was being reviewed, so it was stopped')
+            if final:
+                report, why = self.parse(final)
+                if report is not None:
+                    break
+            if stalled:
+                log(f'Section 32 review {rid}: Claude Code went quiet for {self.STALL / 60:g} minutes; '
+                    + ('carrying on from where it stopped' if state.get('session_id') else 'starting again'), 'WARN')
+                continue
+            if sid and not final:            # the session couldn't be carried on: start a fresh one
+                log(f'Section 32 review {rid}: could not carry on the earlier session; starting again', 'WARN')
+                state['session_id'], state['notes'] = None, []
+                row['notes'] = []
+                self.save_state(folder, state)
+                continue
+            break                            # signed out, refused, etc.: trying again won't help
+        secs = time.time() - t + state.get('seconds', 0)
+        state['seconds'] = round(secs)
+        self.save_state(folder, state)
         if report is None:
-            row.update(status='failed', error=why)
+            row.update(status='failed', error=why or 'The review did not finish.')
             self.save(r, rid, row)
-            return log(f'Section 32 review {rid} failed: {why}\n{(final or "")[-3000:]}', 'ERROR')
+            return log(f'Section 32 review {rid} failed: {why}. Its notes and session are kept in {folder}; '
+                       'Try again in the app carries on from there.', 'ERROR')
+        with open(done_file, 'w', encoding='utf-8') as f:
+            json.dump(report, f, indent=1)
+        self.finish(r, rid, row, report, secs, label)
 
-        # 3. the report on the row; the stored pieces are no longer needed
+    ATTEMPTS = 3
+    STALL = 10 * 60          # seconds without any output from Claude Code before it's treated as stuck
+    CONTINUE = ('Carry on with the Section 32 review from where you stopped. Keep writing short progress notes. '
+                'Do not re-read pages you have already covered unless you need to. When you have read everything, '
+                'your final message must be ONLY the JSON object described at the start.')
+
+    def finish(self, r, rid, row, report, secs, label):
+        """The review onto its row in the app (kept there for good); the uploaded pieces are no longer needed."""
         row.update(status='done', report=report, error='', seconds=round(secs),
                    finished_at=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()))
         self.save(r, rid, row)
-        for i in range(parts):
+        for i in range(int(row.get('parts') or 0)):
             r.delete(f's32:pdf:{rid}:{i}')
         log(f'Section 32 review {rid} done in {secs:.0f} s: {label}: {report.get("overall", "?")}, '
             f'{len(report.get("red_flags", []))} red, {len(report.get("amber_flags", []))} amber, '
             f'{len(report.get("green_flags", []))} green')
 
+    @staticmethod
+    def load_state(folder):
+        try:
+            with open(os.path.join(folder, 'state.json'), encoding='utf-8') as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return {}
+
+    @staticmethod
+    def save_state(folder, state):
+        tmp = os.path.join(folder, 'state.json.tmp')
+        with open(tmp, 'w', encoding='utf-8') as f:
+            json.dump(state, f, indent=1)
+        os.replace(tmp, os.path.join(folder, 'state.json'))
+
+    def add_note(self, r, rid, row, folder, state, text):
+        n = {'t': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), 'text': text}
+        row['notes'] = (row.get('notes', []) + [n])[-self.NOTES_MAX:]
+        state['notes'] = row['notes']
+        with open(os.path.join(folder, 'notes.md'), 'a', encoding='utf-8') as f:
+            f.write(f'- {time.strftime("%Y-%m-%d %H:%M:%S")}  {text}\n')
+
     NOTES_MAX = 40
 
-    def run_live(self, cmd, prompt, folder, env, r, rid, row):
+    def run_live(self, cmd, prompt, folder, env, r, rid, row, state):
         """Run Claude Code with its progress streamed: each short note it writes, and each set of pages it reads,
         is added to the review's notes (saved at most every 1.5 seconds) so the page can show them as it goes.
-        Returns (final result line or '', why it failed, deleted while running)."""
-        row['notes'] = []
+        Its session id is kept in state.json, so a stalled or interrupted review can carry on later.
+        Returns (final result line or '', why it failed, deleted while running, stalled)."""
         p = subprocess.Popen(cmd, cwd=folder, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                              stderr=subprocess.PIPE, text=True, encoding='utf-8', errors='replace')
-        late = []
-        timer = threading.Timer(self.TIMEOUT, lambda: (late.append(1), p.kill()))
+        late, quiet, last_out = [], [], [time.time()]
+
+        def kill():                   # the whole tree: Claude Code may have started helpers that hold its output open
+            if os.name == 'nt':
+                subprocess.run(['taskkill', '/T', '/F', '/PID', str(p.pid)], capture_output=True)
+            try:
+                p.kill()
+            except OSError:
+                pass
+        timer = threading.Timer(self.TIMEOUT, lambda: (late.append(1), kill()))
+
+        def watchdog():               # no output at all for STALL seconds: treat it as stuck
+            while p.poll() is None:
+                time.sleep(15)
+                if time.time() - last_out[0] > self.STALL and p.poll() is None:
+                    quiet.append(1)
+                    kill()
+                    return
+        threading.Thread(target=watchdog, daemon=True).start()
         timer.start()
         errs = []
         threading.Thread(target=lambda: errs.append(p.stderr.read()), daemon=True).start()
         final, last_save, dirty, gone = '', 0.0, False, False
+        lock, stop = threading.Lock(), threading.Event()
+
+        def save_now():
+            row['beat'] = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
+            with lock:
+                self.save(r, rid, row)
+
+        def heartbeat():              # "still working" every 20 seconds, even when Claude is quiet
+            while not stop.wait(20):
+                try:
+                    if not r.hexists(S32_ROWS, rid):
+                        return
+                    save_now()
+                except Exception as e:
+                    debug(f'  Heartbeat not saved: {e}')
+        save_now()
+        threading.Thread(target=heartbeat, daemon=True).start()
         try:
             p.stdin.write(prompt)
             p.stdin.close()
             for line in p.stdout:
+                last_out[0] = time.time()
                 try:
                     ev = json.loads(line)
                 except ValueError:
                     continue
+                if ev.get('session_id') and ev['session_id'] != state.get('session_id'):
+                    state['session_id'] = ev['session_id']        # to carry on in this session after a stall
+                    self.save_state(folder, state)
+                    debug(f'  Claude Code session: {ev["session_id"]}')
                 if ev.get('type') == 'result':
                     final = line
                     continue
                 for note in self.notes_from(ev):
                     debug(f'  Claude: {note}')
-                    row['notes'] = (row['notes'] + [{'t': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), 'text': note}])[-self.NOTES_MAX:]
+                    self.add_note(r, rid, row, folder, state, note)
                     dirty = True
+                if dirty:
+                    self.save_state(folder, state)
                 if dirty and time.time() - last_save > 1.5:
                     if not r.hexists(S32_ROWS, rid):     # deleted in the app: stop
                         gone = True
-                        p.kill()
+                        kill()
                         break
-                    self.save(r, rid, row)
+                    save_now()
                     last_save, dirty = time.time(), False
             p.wait()
         finally:
             timer.cancel()
+            stop.set()
         if dirty and not gone:
-            self.save(r, rid, row)
+            save_now()
         debug(f'  Claude Code finished with exit code {p.returncode}'
               + (f'\n  errors: {errs[0].strip()[-2000:]}' if errs and errs[0] and errs[0].strip() else ''))
+        if quiet:
+            return '', f'Claude Code went quiet for {self.STALL / 60:g} minutes.', False, True
         if not final and not gone:
             return '', (f'The review took longer than {self.TIMEOUT // 60} minutes and was stopped.' if late
-                        else 'Claude Code gave no answer (is it signed in? See CLAUDE_CODE_OAUTH_TOKEN in settings.example.txt).'), False
-        return final, '', gone
+                        else 'Claude Code gave no answer (is it signed in? See CLAUDE_CODE_OAUTH_TOKEN in settings.example.txt).'), False, False
+        return final, '', gone, False
 
     @staticmethod
     def notes_from(ev):
