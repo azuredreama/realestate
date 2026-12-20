@@ -178,6 +178,31 @@ def record_details(rows, wid, data, b, url, message, now, suburb='', postcode=''
     return True, new
 
 
+def merge_dupes(db, rows_wl, keep, keys):
+    """A home added by a link that had no street address, then found to be one already on the watchlist:
+    fold that row into `keep` (it takes the link and note) and remove it. Returns the ids removed."""
+    keys = {k for k in keys if k}
+    gone = []
+    for r in rows_wl:
+        d = r['data']
+        if r['id'] == keep['id'] or d.get('address') or d.get('listing_key') not in keys:
+            continue
+        kd = keep['data']
+        if not kd.get('listing_key'):
+            kd.update(url=d.get('url', ''), site=d.get('site', ''), listing_key=d['listing_key'])
+        if d.get('note') and d['note'] not in kd.get('note', ''):
+            kd['note'] = (kd.get('note', '') + ' ' + d['note']).strip()[:200]
+        db.cmd('HSET', 'rows:' + WL, keep['id'], json.dumps(kd))
+        db.cmd('HDEL', 'rows:' + WL, r['id'])
+        gone.append(r['id'])
+    if gone:
+        rows_wl[:] = [r for r in rows_wl if r['id'] not in gone]
+        rows = load_details()
+        if any(x.get('watch_id') in gone for x in rows):
+            save_details([x for x in rows if x.get('watch_id') not in gone])
+    return gone
+
+
 class handler(Base):
     def post(self):
         if not self.signed_in():
@@ -212,6 +237,8 @@ class handler(Base):
             if match and not match['data'].get('address'):   # added by link without a street address: fill it in
                 match['data'].update(address=street[:120], postcode=postcode, suburb=suburb or match['data'].get('suburb', ''))
                 db.cmd('HSET', 'rows:' + WL, match['id'], json.dumps(match['data']))
+        elif link:   # already watched by address: fold in a copy added earlier by this listing's link
+            merge_dupes(db, rows_wl, match, [link['listing_key']])
         added = match is None
         if added:
             wid = 'w' + secrets.token_hex(8)

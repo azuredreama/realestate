@@ -17,7 +17,7 @@ import csv, io, json, os, re, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from _common import Base, get_csv, get_rows, put_csv, store, touch
-from listing import (WL, _int, _key, _num, _txt, load_details, parse_link, record_details, save_details)
+from listing import (WL, _int, _key, _num, _txt, load_details, merge_dupes, parse_link, record_details, save_details)
 
 SALES = 'data/sales/rows'
 MONTHS = {m: i for i, m in enumerate(['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'], 1)}
@@ -159,28 +159,32 @@ class handler(Base):
         watch = get_rows(WL)
         by_addr = {(str(w['data'].get('postcode')), _key(w['data'].get('address', ''))): w for w in watch if w['data'].get('address')}
         by_link = {w['data']['listing_key']: w for w in watch if w['data'].get('listing_key')}
-        details, matched = None, []
+        details, matched, merged = None, [], []
         for p in body['properties'][:5000]:
             if not isinstance(p, dict) or not p.get('events'):
                 continue
             postcode = re.sub(r'\D', '', str(p.get('postcode') or ''))[:4]
             street = _txt(p.get('street') or str(p.get('address') or '').split(',')[0], 120)
             events = sorted([e for e in p['events'] if isinstance(e, dict)], key=_event_rank, reverse=True)
+            keys = []
+            for e in events:
+                link = parse_link(_url(e.get('url'))) if _url(e.get('url')) else None
+                keys += [link['listing_key']] if link else []
+                lid, site = re.sub(r'\D', '', str(e.get('listing_id') or '')), str(e.get('site') or '').lower()
+                if lid and site in ('realestate.com.au', 'domain.com.au', 'homely.com.au'):
+                    keys.append(f'{site}:{lid}')     # the listing's own ID, in case the page link is wrong
             w = by_addr.get((postcode, _key(street)))
+            if w is not None:   # already watched by address: fold in any copy added by this listing's link
+                merged += merge_dupes(db, watch, w, keys)
+                by_link = {x['data']['listing_key']: x for x in watch if x['data'].get('listing_key')}
             if w is None:
-                for e in events:
-                    link = parse_link(_url(e.get('url'))) if _url(e.get('url')) else None
-                    keys = [link['listing_key']] if link else []
-                    lid, site = re.sub(r'\D', '', str(e.get('listing_id') or '')), str(e.get('site') or '').lower()
-                    if lid and site in ('realestate.com.au', 'domain.com.au', 'homely.com.au'):
-                        keys.append(f'{site}:{lid}')     # the listing's own ID, in case the page link is wrong
-                    hit = next((k for k in keys if k in by_link), None)
-                    if hit:
-                        w = by_link[hit]
-                        if not w['data'].get('address') and street and len(postcode) == 4:   # added by link: fill in the address
-                            w['data'].update(address=street, postcode=postcode, suburb=_txt(p.get('suburb'), 60) or w['data'].get('suburb', ''))
-                            db.cmd('HSET', 'rows:' + WL, w['id'], json.dumps(w['data']))
-                        break
+                hit = next((k for k in keys if k in by_link), None)
+                if hit:
+                    w = by_link[hit]
+                    if not w['data'].get('address') and street and len(postcode) == 4:   # added by link: fill in the address
+                        w['data'].update(address=street, postcode=postcode, suburb=_txt(p.get('suburb'), 60) or w['data'].get('suburb', ''))
+                        db.cmd('HSET', 'rows:' + WL, w['id'], json.dumps(w['data']))
+                        by_addr[(postcode, _key(street))] = w
             if w is None or not w['data'].get('address'):
                 continue
             e = events[0]
@@ -213,7 +217,7 @@ class handler(Base):
                                         suburb=_txt(p.get('suburb'), 60), postcode=postcode)
             matched.append({'watch_id': w['id'], 'address': w['data']['address'], 'changed': changed, 'latest': msg})
         if details is not None:
-            save_details(details)
+            save_details([r for r in details if r.get('watch_id') not in merged])
 
         # 3. suburb figures
         suburb_rows = self.suburb_rows(body.get('suburbs'), sources, now)
@@ -230,7 +234,7 @@ class handler(Base):
             put_csv('rea_suburb_stats', out.getvalue())
         touch()
         self.send(200, {'sales': len(sale_rows), 'new_sales': new_sales, 'skipped_without_address': skipped,
-                        'watchlist_matches': matched, 'suburb_rows': len(suburb_rows)})
+                        'watchlist_matches': matched, 'duplicates_merged': merged, 'suburb_rows': len(suburb_rows)})
 
     @staticmethod
     def suburb_rows(suburbs, sources, now):

@@ -201,6 +201,8 @@ class Importer:
             + (f', {res.get("skipped_without_address")} skipped without an address' if res.get('skipped_without_address') else ''))
         for m in res.get('watchlist_matches') or []:
             log(f'  Watched home {m.get("address")}: {"updated" if m.get("changed") else "no change"} ({m.get("latest")})')
+        if res.get('duplicates_merged'):
+            log(f'  Removed {len(res["duplicates_merged"])} duplicate watched home(s) added by link: {", ".join(res["duplicates_merged"])}')
         if not res.get('watchlist_matches'):
             log('  None of these homes is on your watchlist')
         return True
