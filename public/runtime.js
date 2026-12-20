@@ -256,6 +256,7 @@
   const tick = () => setTimeout(async () => { await checkChanges(); tick(); }, window.MT_FAST ? 4000 : 15000);
   tick();
   document.addEventListener('visibilitychange', checkChanges);
+  window.addEventListener('mt-lang', () => schedule());     // redraw in the new language
 
   // ---------- passcode screen, then the dashboard ----------
   window.MT_RUNTIME = 5;     // raise when page.html starts needing something new from this file

@@ -1,6 +1,7 @@
 // Language: English (as written) or Korean. The choice is kept in this browser only, so two people can use the
 // app at the same time in different languages.
-// In Korean, every piece of wording on screen is swapped for its translation as it appears. Wording that hasn't
+// Switching is instant (no reload). In Korean, every piece of wording on screen is swapped for its translation
+// as it appears; switching back puts the English back. Wording that hasn't
 // been translated yet is sent to the app, and the listener on the owner's PC translates it with Claude Code;
 // it shows in English until then (usually under a minute, while that PC is on).
 (() => {
@@ -28,11 +29,9 @@
     'Your PC: working': '내 PC: 작업 중',
     'Your PC: offline': '내 PC: 오프라인',
   };
-  const CACHE = `mt-i18n-${lang}`;
+  const CACHE = 'mt-i18n-ko';
   let dict = { ...BUILT_IN };
-  if (lang !== 'en') {
-    try { Object.assign(dict, JSON.parse(localStorage.getItem(CACHE) || '{}')); } catch {}
-  }
+  try { Object.assign(dict, JSON.parse(localStorage.getItem(CACHE) || '{}')); } catch {}
 
   // "12 red flags" and "3 red flags" are one entry: numbers become {0}, {1}...
   const NUM = /\d+(?:[.,:]\d+)*/g;
@@ -56,24 +55,29 @@
   };
   // for code that builds text itself
   window.mtT = (text) => (lang === 'en' ? text : lookup(String(text)) || text);
+  const orig = new Map();          // text node -> its English, for switching back
+  const ATTR_O = (a) => `i18nO${a.replace('-', '')}`;
 
   const SKIP = 'script,style,textarea,code,pre,[data-no-i18n],[translate="no"]';
   const ATTRS = ['placeholder', 'aria-label', 'title'];
   const done = new WeakMap();      // text node -> the translation we put there (so our own change isn't redone)
   const fixText = (node) => {
+    if (lang === 'en') return;
     const p = node.parentElement;
     if (!p || p.closest(SKIP)) return;
     if (done.get(node) === node.data) return;
     const out = lookup(node.data);
-    if (out != null && out !== node.data) { node.data = out; done.set(node, out); }   // not translated yet: look again later
+    if (out != null && out !== node.data) {           // not translated yet: look again later
+      orig.set(node, node.data); node.data = out; done.set(node, out);
+    }
   };
   const fixAttrs = (el) => {
-    if (el.closest(SKIP)) return;
+    if (lang === 'en' || el.closest(SKIP)) return;
     for (const a of ATTRS) {
       const v = el.getAttribute(a);
       if (!v || el.dataset[`i18n${a.replace('-', '')}`] === v) continue;
       const out = lookup(v);
-      if (out != null && out !== v) { el.setAttribute(a, out); el.dataset[`i18n${a.replace('-', '')}`] = out; }
+      if (out != null && out !== v) { el.dataset[ATTR_O(a)] = v; el.setAttribute(a, out); el.dataset[`i18n${a.replace('-', '')}`] = out; }
     }
   };
   const walk = (root) => {
@@ -84,8 +88,21 @@
     for (let n = w.nextNode(); n; n = w.nextNode()) fixText(n);
     if (root.nodeType === 1 && root.matches(ATTRS.map((a) => `[${a}]`).join(','))) fixAttrs(root);
     if (root.querySelectorAll) root.querySelectorAll(ATTRS.map((a) => `[${a}]`).join(',')).forEach(fixAttrs);
-    if (document.title) { const t = lookup(document.title); if (t) document.title = t; }
+    if (lang !== 'en' && document.title) { const t = lookup(document.title); if (t) { titleEn = document.title; document.title = t; } }
     askLater();
+  };
+
+  let titleEn = '';
+  // back to English: every piece we changed gets its English back
+  const undo = () => {
+    for (const [node, en] of orig) if (node.isConnected && node.data === done.get(node)) node.data = en;
+    orig.clear();
+    for (const a of ATTRS) {
+      document.querySelectorAll(`[data-${ATTR_O(a).replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}]`).forEach((el) => {
+        el.setAttribute(a, el.dataset[ATTR_O(a)]); delete el.dataset[ATTR_O(a)]; delete el.dataset[`i18n${a.replace('-', '')}`];
+      });
+    }
+    if (titleEn) document.title = titleEn;
   };
 
   // ---------- fetching translations, and asking for the missing ones ----------
@@ -139,6 +156,22 @@
     walk(document.body);
   };
 
+  // switch language now, without reloading
+  const setLang = async (k) => {
+    if (k === lang) return;
+    try { localStorage.setItem(KEY, k); } catch {}
+    if (k === 'en') { undo(); lang = 'en'; } else { lang = k; }
+    window.MT_LANG = lang;
+    document.documentElement.lang = lang === 'ko' ? 'ko' : 'en-AU';
+    document.querySelectorAll('.app-lang button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lang === lang)));
+    window.dispatchEvent(new CustomEvent('mt-lang', { detail: { lang } }));   // the page redraws what it builds per language
+    if (lang !== 'en') {
+      walk(document.body);
+      if (signedIn) { try { await fetchDict(); } catch {} walk(document.body); }
+    }
+  };
+  window.mtSetLang = setLang;
+
   // ---------- the switch (in the top bar and on the passcode screen) ----------
   window.mtLangSwitch = () => {
     const box = document.createElement('div');
@@ -146,20 +179,15 @@
     box.setAttribute('data-no-i18n', '');
     [['en', 'EN'], ['ko', '한국어']].forEach(([k, t]) => {
       const b = document.createElement('button');
-      b.type = 'button'; b.textContent = t; b.lang = k === 'ko' ? 'ko' : 'en';
+      b.type = 'button'; b.textContent = t; b.lang = k === 'ko' ? 'ko' : 'en'; b.dataset.lang = k;
       b.setAttribute('aria-pressed', String(k === lang));
       b.setAttribute('aria-label', k === 'ko' ? '한국어로 보기' : 'Show in English');
-      b.addEventListener('click', () => {
-        if (k === lang) return;
-        try { localStorage.setItem(KEY, k); } catch {}
-        location.reload();
-      });
+      b.addEventListener('click', () => setLang(k));
       box.appendChild(b);
     });
     return box;
   };
 
-  if (lang === 'en') return;
   const start = () => {
     walk(document.body);
     new MutationObserver((muts) => {

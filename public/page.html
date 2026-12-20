@@ -368,7 +368,7 @@
 .mt-s32-dlg[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); animation: mt-s32-dlg-in .22s ease-out; }
 .mt-s32-dlg::backdrop { background: rgba(0, 0, 0, .55); -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); }
 @keyframes mt-s32-dlg-in { from { opacity: 0; transform: translateY(10px) scale(.985); } to { opacity: 1; transform: none; } }
-.mt-s32-dlg-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 14px; align-items: center; padding: 14px 18px;
+.mt-s32-dlg-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto auto; gap: 14px; align-items: center; padding: 14px 18px;
   border-bottom: 1px solid var(--color-border-line); --st: var(--color-border-line); }
 .mt-s32-dlg-head.v-green { --st: var(--color-ok); }
 .mt-s32-dlg-head.v-amber { --st: var(--cds-chart-status-warning); }
@@ -430,7 +430,7 @@
   .mt-s32-pane { padding-bottom: max(22px, env(safe-area-inset-bottom)); }
   .mt-s32-dlg-tabs .mt-pagebtn { flex: 1; padding: 8px 10px; }
   .mt-s32-x { width: 44px; height: 44px; }
-  .mt-s32-dlg-head { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .mt-s32-dlg-head { grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 8px 10px; }
   .mt-s32-dlg-head .mt-s32-tally { grid-column: 1 / -1; grid-row: 2; width: auto; }
   .mt-s32-dlg[open] { grid-template-rows: auto auto minmax(0, 1fr); }
   .mt-s32-dlg-tabs { display: flex; gap: 6px; padding: 8px 14px; border-bottom: 1px solid var(--color-border-line); }
@@ -3482,8 +3482,8 @@ document.querySelectorAll('a[href="#notes"], a[href="#words"]').forEach((a) => a
   // a finished review: one row you can open, like a list of checks
   // the parts a finished review shows in its row and in its window's header
   // the review in the reader's language: the Korean copy the listener makes, else the English original
-  const KO = window.MT_LANG === 'ko';
-  const repOf = (r) => (KO && r.report_ko) || r.report || {};
+  const isKo = () => window.MT_LANG === 'ko';
+  const repOf = (r) => (isKo() && r.report_ko) || r.report || {};
   const summary = (r, homes) => {
     const rep = repOf(r);
     const w = r.watch_id && homes.find((h) => h.id === r.watch_id);
@@ -3624,7 +3624,9 @@ document.querySelectorAll('a[href="#notes"], a[href="#words"]').forEach((a) => a
     const head = mk('div', `mt-s32-dlg-head v-${rep.overall || 'none'}`);
     const x = mk('button', 'mt-s32-x', '\u00d7'); x.type = 'button'; x.setAttribute('aria-label', 'Close');
     x.addEventListener('click', () => dlg.close());
-    head.append(vico, main, tally, x);
+    // the language switch is in the window too (the top bar is behind it)
+    const langSw = window.mtLangSwitch ? window.mtLangSwitch() : mk('span');
+    head.append(vico, main, tally, langSw, x);
     // phones: one column at a time
     const tabs = mk('div', 'mt-s32-dlg-tabs');
     const area = mk('div', 'mt-s32-dlg-main'); area.dataset.tab = 'review';
@@ -3656,7 +3658,7 @@ document.querySelectorAll('a[href="#notes"], a[href="#words"]').forEach((a) => a
     const body = report(rep, r.notes);
     // the review's own text is translated by the listener as a whole, not piece by piece on the page
     // (in Korean the review's text is already Korean, so the page only translates its headings and labels)
-    if (KO && !r.report_ko) {
+    if (isKo() && !r.report_ko) {
       body.querySelectorAll(':scope > :not(.mt-s32-trail)').forEach((x) => x.setAttribute('data-no-i18n', ''));
       body.prepend(mk('p', 'mt-s32-kowait', 'The Korean version of this review is still being made on your PC. It will appear here when it\u2019s ready; for now it\u2019s shown in English.'));
     }
@@ -3828,6 +3830,15 @@ document.querySelectorAll('a[href="#notes"], a[href="#words"]').forEach((a) => a
     if (first || atBottom || cur.sent) { msgs.scrollTop = msgs.scrollHeight; cur.sent = false; }
     cur.drawn = true;
   };
+  // switching language with the window open: rebuild it in the new language, on the same tab
+  window.addEventListener('mt-lang', () => {
+    if (!dlg || !dlg.open || !cur) return;
+    const tab = (dlg.querySelector('.mt-s32-dlg-main') || {}).dataset;
+    const was = tab ? tab.tab : 'review';
+    openReview(cur.id);
+    const btn = [...dlg.querySelectorAll('.mt-s32-dlg-tabs button')].find((b) => b.dataset.k === was);
+    if (btn && was !== 'review') btn.click();
+  });
   // keep an open window's header and review current when the reviews refresh
   window.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && dlg && dlg.open) dlg.close(); });
 
