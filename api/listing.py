@@ -24,7 +24,7 @@ COLS = ['watch_id', 'checked_at', 'changed_at', 'address_entered', 'postcode_ent
         'bedrooms', 'bathrooms', 'parking', 'land_sqm', 'lat', 'lon', 'school_zone',
         'listing_status', 'propradar_url', 'locked_fields', 'message']
 TRACKED = ['property_type', 'bedrooms', 'bathrooms', 'parking', 'land_sqm', 'listing_status', 'propradar_url']
-STATUS = {'for sale': 'on_market', 'sold': 'sold'}
+STATUS = {'for sale': 'on_market', 'under offer': 'under_offer', 'sold': 'sold'}
 SITES = ('domain.com.au', 'realestate.com.au', 'realestateview.com.au', 'homely.com.au',
          'onthehouse.com.au', 'allhomes.com.au', 'view.com.au')
 

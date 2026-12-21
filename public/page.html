@@ -2838,7 +2838,7 @@ mt.lookingUp = (text) => {
   const cell = (tr, text, cls) => { const td = document.createElement('td'); td.textContent = text; if (cls) td.className = cls; tr.appendChild(td); return td; };
   const line = (td, text, cls) => { const d = document.createElement('div'); d.textContent = text; if (cls) d.className = cls; td.appendChild(d); return d; };
   const day = (s) => (s ? mt.fmtDay(mt.parseDay(String(s).slice(0, 10))) : '');
-  const STATUS = { on_market: 'For sale', withdrawn: 'Withdrawn (no sale recorded)', sold: 'Sold' };
+  const STATUS = { on_market: 'For sale', under_offer: 'Under offer', withdrawn: 'Withdrawn (no sale recorded)', sold: 'Sold' };
   // The details' link goes to PropRadar, or to the listing they were saved from with the browser extension.
   mt.linkLabel = (u) => { const h = String(u).replace(/^https:\/\/(www\.)?/, '').split('/')[0]; return /propradar/.test(h) ? 'PropRadar page' : `Listing on ${h}`; };
   const title = (s) => String(s || '').toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase());
@@ -3082,7 +3082,7 @@ mt.lookingUp = (text) => {
   });
 
   dash.draw('watch-rows', (tb) => {
-    const w = dash.data('watchlist'), d = dash.data('property_details');
+    const w = dash.data('watchlist'), d = dash.data('property_details'), rr = dash.data('property_research');
     tb.replaceChildren();
     const msg = (text) => { const tr = document.createElement('tr'); cell(tr, text, 'mt-gap').colSpan = 6; tb.appendChild(tr); };
     if (w.status !== 'ok') { msg(w.status === 'loading' ? 'Loading…' : w.status === 'error' ? "The watchlist couldn't load." : '—'); return; }
@@ -3115,7 +3115,10 @@ mt.lookingUp = (text) => {
         const s = cell(tr, ''); line(s, L.status === 'not_found' ? 'Not on the market' : 'Lookup failed', 'mt-wl-status'); if (L.message) line(s, L.message, 'mt-small');
         cell(tr, day(L.checked_at));
       } else {
-        cell(tr, L.school_zone || '—');
+        // the map lookup's school zone when the listing itself had no location
+        const R = (rr.status === 'ok' ? rr.data : []).find((x) => x.watch_id === r.id && x.address_entered === r.address);
+        const zone = L.school_zone || (R && R.school_zone ? (R.school_zone.startsWith('Outside') ? 'Outside both' : R.school_zone.replace(/ zone/g, '')) : '');
+        cell(tr, zone || '—');
         const bits = [L.property_type, L.bedrooms !== '' && L.bedrooms != null ? `${L.bedrooms} bed` : '', L.bathrooms !== '' && L.bathrooms != null ? `${L.bathrooms} bath` : '', L.parking !== '' && L.parking != null ? `${L.parking} car` : '', L.land_sqm ? `${d3.format(',')(+L.land_sqm)} m² land` : ''].filter(Boolean);
         const home = cell(tr, ''); line(home, bits.join(' · ') || '—');
         const u = mt.safeUrl(L.propradar_url);

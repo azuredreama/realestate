@@ -212,7 +212,8 @@ class handler(Base):
             msg = f"From a {e.get('site') or src.get('site') or 'listing'} page saved {saved or 'recently'}" + ''.join('; ' + x for x in bits)
             b = {'property_type': p.get('property_type'), 'bedrooms': p.get('bedrooms'), 'bathrooms': p.get('bathrooms'),
                  'parking': p.get('car_spaces'), 'land_sqm': _land(p), 'lat': p.get('latitude'), 'lon': p.get('longitude'),
-                 'status': 'sold' if sold else ('for sale' if e.get('channel') == 'buy' else '')}
+                 'status': 'sold' if sold else (('under offer' if str(e.get('status') or '').lower() == 'under_offer' else 'for sale')
+                                                if e.get('channel') == 'buy' else '')}
             if details is None:
                 details = load_details()
             changed, _ = record_details(details, w['id'], w['data'], b, _url(e.get('url')), msg, now,
