@@ -233,6 +233,13 @@
 .mt-input:focus { outline: 2px solid var(--mt-a); outline-offset: 1px; border-color: var(--mt-a); }
 .mt-wl-field[hidden] { display: none; }
 .mt-wl-how { margin: 4px 0 10px; }
+.mt-wl-agency { display: block; margin-top: 2px; }
+.mt-pd-agency { margin: 12px 0 16px; padding: 12px 14px; background: var(--color-bg-subtle, rgba(127,127,127,.06)); border-radius: var(--cds-radius-md, 10px); }
+.mt-pd-agency h4 { margin: 0 0 6px; }
+.mt-pd-agency p { margin: 4px 0; }
+.mt-pd-agency-name a { font-weight: var(--cds-font-weight-medium, 500); }
+.mt-pd-agents { margin: 6px 0; padding-left: 18px; }
+.mt-pd-agency .mt-btn { display: inline-block; margin-top: 4px; text-decoration: none; }
 .mt-wl-credits { margin: 0 0 10px; font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
 .mt-wl-credits.low { color: var(--color-fg); background: color-mix(in srgb, var(--color-warn) 16%, transparent);
   border-left: 3px solid var(--color-warn); padding: 8px 12px; border-radius: var(--cds-radius-sm, 6px); font-size: var(--cds-font-size-body-sm, 14px); }
@@ -2861,6 +2868,37 @@ mt.lookingUp = (text) => {
   const cell = (tr, text, cls) => { const td = document.createElement('td'); td.textContent = text; if (cls) td.className = cls; tr.appendChild(td); return td; };
   const line = (td, text, cls) => { const d = document.createElement('div'); d.textContent = text; if (cls) d.className = cls; td.appendChild(d); return d; };
   const day = (s) => (s ? mt.fmtDay(mt.parseDay(String(s).slice(0, 10))) : '');
+  // the selling agency and its agents (from saved listing pages), with the listing on the agency's own site
+  mt.agencyBlock = (W, full) => {
+    const ag = W && W.agency;
+    if (!ag || !ag.name) return null;
+    const box = document.createElement('div'); box.className = full ? 'mt-pd-agency' : 'mt-small mt-wl-agency';
+    const add = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; box.appendChild(e); return e; };
+    const link = (href, text, cls) => { const a = document.createElement('a'); a.href = href; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = text; if (cls) a.className = cls; return a; };
+    const names = (ag.agents || []).map((a) => a.name).filter(Boolean);
+    if (!full) {
+      add('span', null, `${ag.name}${names.length ? ': ' + names.join(', ') : ''}`);
+      const u = mt.safeUrl(ag.listing_url);
+      if (u) { box.appendChild(document.createTextNode(' · ')); box.appendChild(link(u, "On the agency's site ↗")); }
+      return box;
+    }
+    add('h4', null, 'Selling agents');
+    const top = add('p', 'mt-pd-agency-name');
+    const site = mt.safeUrl(ag.website) || (/^http:\/\//.test(ag.website || '') ? ag.website : '');
+    top.appendChild(site ? link(site, ag.name) : document.createTextNode(ag.name));
+    if (ag.office) top.appendChild(Object.assign(document.createElement('span'), { className: 'mt-small', textContent: ` · ${ag.office}` }));
+    if (ag.phone) { top.appendChild(document.createTextNode(' · ')); const t = document.createElement('a'); t.href = `tel:${ag.phone.replace(/[^\d+]/g, '')}`; t.textContent = ag.phone; t.className = 'mt-small'; top.appendChild(t); }
+    if ((ag.agents || []).length) {
+      const ul = add('ul', 'mt-pd-agents');
+      ag.agents.forEach((a) => { const li = document.createElement('li'); li.appendChild(Object.assign(document.createElement('b'), { textContent: a.name })); if (a.title) li.appendChild(Object.assign(document.createElement('span'), { className: 'mt-small', textContent: ` · ${a.title}` })); ul.appendChild(li); });
+    }
+    const u = mt.safeUrl(ag.listing_url);
+    if (u) { const p = add('p'); p.appendChild(link(u, "This listing on the agency's own website ↗", 'mt-btn')); }
+    else add('p', 'mt-small', ag.searched_at ? `${ag.search_note || "Not found on the agency's own website yet"}. Your PC looks again every few days.`
+                                             : "Your PC will look for this listing on the agency's own website shortly (needs the PC on).");
+    add('p', 'mt-small', `From the ${ag.from || 'saved'} listing page.`);
+    return box;
+  };
   const STATUS = { on_market: 'For sale', under_offer: 'Under offer', withdrawn: 'Withdrawn (no sale recorded)', sold: 'Sold' };
   // The details' link goes to PropRadar, or to the listing they were saved from with the browser extension.
   mt.linkLabel = (u) => { const h = String(u).replace(/^https:\/\/(www\.)?/, '').split('/')[0]; return /propradar/.test(h) ? 'PropRadar page' : `Listing on ${h}`; };
@@ -3003,6 +3041,7 @@ mt.lookingUp = (text) => {
     if (u) { const a = mk('a', 'mt-small', mt.linkLabel(u)); a.href = u; a.target = '_blank'; a.rel = 'noopener noreferrer'; head.appendChild(a); }
     el.appendChild(head);
     if (P && mt.priceNote(P)) el.appendChild(mk('p', 'mt-note', `${mt.priceNote(P)} (${String(P.message).split(';')[0]}).`));
+    { const agb = mt.agencyBlock(W0, true); if (agb) el.appendChild(agb); }
     if (!W0.address) { el.appendChild(mk('p', 'mt-note', "This listing's link doesn't include the street address. Open the listing and save it with the browser extension, and its details will fill in.")); return; }
     el.appendChild(mt.sqmLinks(W0.postcode, `Its postcode (${String(W0.postcode).replace(/\D/g, '')}) on SQM Research, which only publishes by postcode: `));
     if (!R || R.status !== 'found') {
@@ -3127,6 +3166,7 @@ mt.lookingUp = (text) => {
       line(a, 'Open full breakdown ›', 'mt-wl-view');
       if (L && L.matched_address && !L.matched_address.toUpperCase().startsWith(String(r.address).toUpperCase() + ',')) line(a, 'Matched: ' + L.matched_address, 'mt-small');
       if (r.note) line(a, r.note, 'mt-small');
+      const agb = mt.agencyBlock(r, false); if (agb) a.appendChild(agb);
       if (!L && !r.address) {
         cell(tr, '—'); cell(tr, '—');
         cell(tr, 'Waiting for its address: open the listing and save it with the browser extension.', 'mt-small'); cell(tr, '—');

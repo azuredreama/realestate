@@ -96,6 +96,25 @@ def _lower(v):
     return str(v or '').strip().lower()
 
 
+def _agency(events):
+    """The selling agency and its agents, from the newest saved listing that names them."""
+    for e in events:
+        name = _txt(e.get('agency'), 80)
+        if not name:
+            continue
+        titles = e.get('agent_titles') if isinstance(e.get('agent_titles'), dict) else {}
+        agents = []
+        for a in (e.get('agents') or [])[:6]:
+            n = _txt(a.get('name') if isinstance(a, dict) else a, 60)
+            if n and n not in [x['name'] for x in agents]:
+                agents.append({'name': n, 'title': _txt(titles.get(n), 80)})
+        info = e.get('agency_info') if isinstance(e.get('agency_info'), dict) else {}
+        site = _url(info.get('website')) or (str(info.get('website') or '').startswith('http://') and _txt(info['website'], 200)) or ''
+        return {'name': name, 'agents': agents, 'office': _txt(info.get('address'), 120), 'phone': _txt(info.get('phone'), 30),
+                'website': site, 'from': _txt(e.get('site'), 40)}
+    return None
+
+
 def _event_rank(e):
     """Newest first: a sold result (by date) beats a for-sale listing."""
     return (1 if e.get('channel') == 'sold' else 0, _date(e.get('sold_date')))
@@ -219,6 +238,16 @@ class handler(Base):
             changed, _ = record_details(details, w['id'], w['data'], b, _url(e.get('url')), msg, now,
                                         suburb=_txt(p.get('suburb'), 60), postcode=postcode)
             matched.append({'watch_id': w['id'], 'address': w['data']['address'], 'changed': changed, 'latest': msg})
+            ag = _agency(events)
+            if ag:
+                old = w['data'].get('agency') if isinstance(w['data'].get('agency'), dict) else {}
+                if _key(old.get('name', '')) == _key(ag['name']):    # same agency: keep what was found on its own site
+                    for k in ('listing_url', 'searched_at', 'search_note'):
+                        if old.get(k):
+                            ag[k] = old[k]
+                if ag != old:
+                    w['data']['agency'] = ag
+                    db.cmd('HSET', 'rows:' + WL, w['id'], json.dumps(w['data']))
         # homes with no planning and map research yet (e.g. added by link, address just found): the caller can run /api/lookup
         text = get_csv('property_research') or ''
         researched = {(r.get('watch_id'), r.get('address_entered')) for r in csv.DictReader(io.StringIO(text))} if text else set()
