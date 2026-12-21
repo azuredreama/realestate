@@ -234,6 +234,30 @@
 .mt-wl-field[hidden] { display: none; }
 .mt-wl-how { margin: 4px 0 10px; }
 .mt-proj-note { margin: 6px 0 0; }
+/* property breakdown: summary first, like a listing page */
+.mt-pd-hero { display: grid; gap: 14px; padding: 18px 20px; border: 1px solid var(--color-border-line); border-radius: var(--cds-radius-md, 12px); background: var(--color-panel); }
+.mt-pd-hero h3 { margin: 0; font-size: 1.45rem; line-height: 1.25; }
+.mt-pd-sub { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin-top: 6px; }
+.mt-badge-warn { background: var(--cds-chart-status-warning, #c98a1b); border-color: var(--cds-chart-status-warning, #c98a1b); color: #1b1b1b; }
+.mt-pd-price { margin-top: 12px; }
+.mt-pd-price-val { font-size: 1.6rem; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.mt-pd-price-val.mt-muted { font-size: 1.15rem; font-weight: 500; color: var(--color-fg-muted); }
+.mt-pd-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.mt-pd-links .mt-btn { text-decoration: none; }
+.mt-pd-strip { display: flex; flex-wrap: wrap; gap: 8px 28px; padding-top: 12px; border-top: 1px solid var(--color-border-line); }
+.mt-pd-feat { display: flex; align-items: baseline; gap: 6px; }
+.mt-pd-feat b { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.mt-pd-feat span { color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); }
+.mt-pd-checks { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 10px; }
+.mt-pd-check { display: grid; grid-template-columns: 22px 1fr; gap: 8px; align-items: start; }
+.mt-pd-check-ico { width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; }
+.mt-pd-check.is-ok .mt-pd-check-ico { background: color-mix(in srgb, var(--color-ok, #2e8b57) 22%, transparent); color: var(--color-ok, #2e8b57); }
+.mt-pd-check.is-warn .mt-pd-check-ico { background: color-mix(in srgb, var(--cds-chart-status-warning, #c98a1b) 25%, transparent); color: var(--cds-chart-status-warning, #c98a1b); }
+.mt-pd-check.is-info .mt-pd-check-ico { background: var(--color-border-line); color: var(--color-fg-muted); }
+.mt-pd-check b { font-weight: 600; }
+.mt-block { display: block; }
+.mt-pd-glance-row .mt-pd-agency { margin: 0; }
+@media (max-width: 600px) { .mt-pd-hero { padding: 14px; } .mt-pd-hero h3 { font-size: 1.2rem; } .mt-pd-price-val { font-size: 1.35rem; } }
 .mt-proj-key { display: inline-block; width: 22px; height: 0; border-top: 2px dashed var(--cds-chart-series-1, currentColor); vertical-align: middle; margin-right: 6px; }
 .mt-wl-agency { display: block; margin-top: 2px; }
 .mt-pd-agency { margin: 12px 0 16px; padding: 12px 14px; background: var(--color-bg-subtle, rgba(127,127,127,.06)); border-radius: var(--cds-radius-md, 10px); }
@@ -3140,53 +3164,115 @@ mt.lookingUp = (text) => {
     const R = (rr.status === 'ok' ? rr.data : []).find((r) => r.watch_id === W0.id && r.address_entered === W0.address);
     const H = (dd.status === 'ok' ? dd.data : []).filter((r) => r.watch_id === W0.id && r.address_entered === W0.address).sort((a, b) => (a.changed_at < b.changed_at ? -1 : 1));
     const P = [...H].reverse().find((r) => r.status === 'found');
-    const head = mk('div', 'mt-pd-head');
-    head.appendChild(mk('h3', null, R && R.vicmap_address ? title(R.vicmap_address).replace(/ (\d{4})$/, ' $1') : mt.homeLabel(W0)));
-    if (P) head.appendChild(mk('span', 'mt-badge' + (P.listing_status === 'on_market' ? ' mt-badge-on' : ''), STATUS[P.listing_status] || title(P.listing_status) || 'Status unknown'));
-    if (R && R.council) head.appendChild(mk('span', 'mt-small', `${R.council} council`));
-    const u = (P && mt.safeUrl(P.propradar_url)) || mt.safeUrl(W0.url);
-    if (u) { const a = mk('a', 'mt-small', mt.linkLabel(u)); a.href = u; a.target = '_blank'; a.rel = 'noopener noreferrer'; head.appendChild(a); }
-    el.appendChild(head);
-    if (P && mt.priceNote(P)) el.appendChild(mk('p', 'mt-note', `${mt.priceNote(P)} (${String(P.message).split(';')[0]}).`));
-    { const soi = mt.soiBits(W0, true); if (soi) el.appendChild(soi); }
-    { const agb = mt.agencyBlock(W0, true); if (agb) el.appendChild(agb); }
-    if (!W0.address) { el.appendChild(mk('p', 'mt-note', "This listing's link doesn't include the street address. Open the listing and save it with the browser extension, and its details will fill in.")); return; }
-    el.appendChild(mt.sqmLinks(W0.postcode, `Its postcode (${String(W0.postcode).replace(/\D/g, '')}) on SQM Research, which only publishes by postcode: `));
-    if (!R || R.status !== 'found') {
-      if (R) el.appendChild(mk('p', 'mt-note', R.message || 'This address could not be researched.'));
-      else { const p = mk('p', 'mt-note'); p.appendChild(mt.lookingUp(`Looking up this home's planning, flood, school zone and map data. It will appear here ${mt.nextCheck()}. You can leave the page: it fills in by itself.`)); el.appendChild(p); }
-      if (P) {   // what's already known about the home itself (from a saved page or PropRadar)
-        const facts = mk('div', 'mt-pd-facts');
-        const fact = (label, val, sub) => { const d = mk('div', 'mt-kpi'); d.append(mk('span', 'mt-kpi-label', label), mk('span', 'mt-kpi-val', val)); if (sub) d.appendChild(mk('span', 'mt-kpi-sub', sub)); facts.appendChild(d); };
-        const beds = [P.bedrooms && `${P.bedrooms} bed`, P.bathrooms && `${P.bathrooms} bath`, P.parking && `${P.parking} car`].filter(Boolean).join(' · ');
-        fact('The home', beds || '—', P.property_type || '');
-        fact('Land', P.land_sqm ? `${d3.format(',')(+P.land_sqm)} m²` : '—', P.land_sqm ? 'as the listing gives it' : '');
-        fact('Status', STATUS[P.listing_status] || title(P.listing_status) || '—', `as of ${day(P.changed_at)}`);
-        if (P.school_zone) fact('School zone (Year 7, 2027)', P.school_zone.replace(/ zone/g, ''), '');
-        el.appendChild(facts);
-      }
-      return;
+    // ---- 1. the summary: address, status, price, links (the way property sites open a home's page)
+    const hero = mk('div', 'mt-pd-hero');
+    const top = mk('div', 'mt-pd-hero-main');
+    top.appendChild(mk('h3', null, R && R.vicmap_address ? title(R.vicmap_address).replace(/ (\d{4})$/, ' $1') : mt.homeLabel(W0)));
+    const sub = mk('div', 'mt-pd-sub');
+    if (P) {
+      const st = P.listing_status;
+      sub.appendChild(mk('span', 'mt-badge' + (st === 'on_market' ? ' mt-badge-on' : st === 'under_offer' ? ' mt-badge-warn' : ''), STATUS[st] || title(st) || 'Status unknown'));
+      const found = H.filter((x) => x.status === 'found');
+      const runs = found.filter((x, i) => i === 0 || x.listing_status !== found[i - 1].listing_status);
+      sub.appendChild(mk('span', 'mt-small', runs.length > 1
+        ? `since ${day(runs[runs.length - 1].changed_at)} · ` + runs.slice(0, -1).reverse().map((x) => `${STATUS[x.listing_status] || title(x.listing_status)} from ${day(x.changed_at)}`).join(' · ')
+        : `as of ${day(P.changed_at)}`));
     }
+    if (R && R.council) sub.appendChild(mk('span', 'mt-small', `${R.council} council`));
+    top.appendChild(sub);
+    // the price: the listing's price guide, or the agent's indicative price when the listing only says "contact agent"
+    const pn = P ? mt.priceNote(P) : '';
+    const [guide, ...more] = pn.split('; ');
+    const vague = !guide || /contact agent|^price guide $/i.test(guide);
+    const soi = W0.soi || {};
+    const priceBox = mk('div', 'mt-pd-price');
+    const was = /\s*\((was [^)]+)\)/i.exec(guide || '');   // an earlier guide goes under the price, smaller
+    if (!vague) priceBox.appendChild(mk('div', 'mt-pd-price-val', guide.replace(/^Price guide /i, '').replace(/^Sold for /i, 'Sold for ').replace(/\s*\(was [^)]+\)/i, '')));
+    else if (soi.statement) priceBox.appendChild(mk('div', 'mt-pd-price-val', soi.statement.replace(/^Indicative price:?\s*/i, '')));
+    else priceBox.appendChild(mk('div', 'mt-pd-price-val mt-muted', 'No price published'));
+    priceBox.appendChild(mk('div', 'mt-small', !vague ? (/^sold/i.test(guide) ? 'Sale price' : 'Price guide') + (soi.statement ? ` · Statement of Information: ${soi.statement.replace(/^Indicative price:?\s*/i, '')}` : '')
+      : soi.statement ? "Indicative price from the agent's Statement of Information (the listing says \u201ccontact agent\u201d)" : 'The listing says \u201ccontact agent\u201d'));
+    if (was) priceBox.appendChild(mk('div', 'mt-small', `Price guide changed: it ${was[1]}`));
+    if (more.length) priceBox.appendChild(mk('div', 'mt-small', more.join(' · ')));
+    top.appendChild(priceBox);
+    const links = mk('div', 'mt-pd-links');
+    const addLink = (href, text) => { if (!href) return; const a = mk('a', 'mt-btn', text); a.href = href; a.target = '_blank'; a.rel = 'noopener noreferrer'; links.appendChild(a); };
+    const u = (P && mt.safeUrl(P.propradar_url)) || mt.safeUrl(W0.url);
+    addLink(u, `${mt.linkLabel(u || '')} ↗`);
+    addLink(W0.agency && mt.safeUrl(W0.agency.listing_url), "On the agency's site ↗");
+    addLink(mt.safeUrl(soi.url), 'Statement of Information (PDF) ↗');
+    if (links.childNodes.length) top.appendChild(links);
+    hero.appendChild(top);
+
+    // ---- 2. the home's key features, in one strip
+    if (P || (R && R.land_sqm)) {
+      const strip = mk('div', 'mt-pd-strip');
+      const feat = (val, label) => { if (val === '' || val == null) return; const d = mk('div', 'mt-pd-feat'); d.append(mk('b', null, String(val)), mk('span', null, label)); strip.appendChild(d); };
+      if (P) { feat(P.bedrooms, 'bed'); feat(P.bathrooms, 'bath'); feat(P.parking, 'car'); }
+      const land = (R && R.land_sqm) || (P && P.land_sqm);
+      if (land) feat(`${d3.format(',')(+land)} m²`, R && R.land_sqm ? 'land (title)' : 'land');
+      if (P && P.property_type) feat(P.property_type, 'type');
+      hero.appendChild(strip);
+    }
+    el.appendChild(hero);
+    if (!W0.address) { el.appendChild(mk('p', 'mt-note', "This listing's link doesn't include the street address. Open the listing and save it with the browser extension, and its details will fill in.")); return; }
+
+    // ---- 3. at a glance (the checks a buyer asks first) beside the selling agents
+    const glanceRow = mk('div', 'mt-pd-grid mt-pd-glance-row');
+    const glance = mk('div', 'mt-drill-block mt-pd-glance');
+    glance.appendChild(mk('h3', 'mt-drill-title', 'At a glance'));
+    const checks = mk('ul', 'mt-pd-checks');
+    const check = (state, label, val, sub2) => {
+      const li = mk('li', `mt-pd-check is-${state}`);
+      li.append(mk('span', 'mt-pd-check-ico', state === 'ok' ? '✓' : state === 'warn' ? '!' : '·'));
+      const tx = mk('span'); tx.append(mk('b', null, label), document.createTextNode(` ${val}`)); if (sub2) tx.appendChild(mk('span', 'mt-small mt-block', sub2));
+      li.appendChild(tx); checks.appendChild(li);
+    };
+    if (R && R.status === 'found') {
+      const z = R.school_zone || '';
+      check(z && !z.startsWith('Outside') ? 'ok' : z ? 'warn' : 'info', 'School zone:', z ? (z.startsWith('Outside') ? 'outside both of your schools' : z.replace(/ zone/g, '')) : 'not known', 'Year 7, 2027 zones');
+      const fl = R.flood_overlay_on_lot && R.flood_overlay_on_lot !== 'None';
+      check(fl ? 'warn' : 'ok', 'Flood overlay:', fl ? R.flood_overlay_on_lot : 'none on the block',
+        fl ? 'see the planning details below' : (R.nearest_flood_overlay && !R.nearest_flood_overlay.startsWith('None') ? `nearest ${R.nearest_flood_overlay} ${fmtM(R.nearest_flood_overlay_m)} away` : 'none within 500 m'));
+      check(+R.flood_history_on_lot > 0 ? 'warn' : 'ok', 'Past floods:', +R.flood_history_on_lot > 0 ? `${R.flood_history_on_lot} on record` : 'none on record');
+      check(R.bushfire_prone === 'Yes' ? 'warn' : 'ok', 'Bushfire prone:', R.bushfire_prone || '—');
+      const ovs = String(R.overlays || '').split('; ').filter(Boolean).map((s2) => s2.split('|')[0]);
+      const heavy = ovs.filter((c) => /^(HO|PAO|EAO|LSIO|FO|SBO|BMO|VPO|SLO|ESO|NCO)/.test(c));
+      check(heavy.length ? 'warn' : 'ok', 'Planning:', `${R.zone_code || '—'}${ovs.length ? ` with ${ovs.join(', ')}` : ', no overlays'}`, (R.zone_description || '').split(';')[0]);
+      const her = R.heritage_register && R.heritage_register !== 'None';
+      check(her ? 'warn' : 'ok', 'Heritage Register:', her ? R.heritage_register : 'not listed');
+    } else if (R) {
+      checks.appendChild(mk('li', 'mt-note', R.message || 'This address could not be researched.'));
+    } else {
+      const li = mk('li', 'mt-note'); li.appendChild(mt.lookingUp(`Looking up this home's planning, flood, school zone and map data. It will appear here ${mt.nextCheck()}. You can leave the page: it fills in by itself.`)); checks.appendChild(li);
+    }
+    glance.appendChild(checks);
+    glanceRow.appendChild(glance);
+    const agb = mt.agencyBlock(W0, true);
+    if (agb) { agb.classList.add('mt-drill-block'); glanceRow.appendChild(agb); }
+    el.appendChild(glanceRow);
+    if (!R || R.status !== 'found') { el.appendChild(mt.sqmLinks(W0.postcode, `Its postcode (${String(W0.postcode).replace(/\D/g, '')}) on SQM Research, which only publishes by postcode: `)); return; }
+
+    // ---- 4. the map and what's nearby, side by side
     const grid = mk('div', 'mt-pd-grid');
-    const mapBox = mk('div', 'mt-pd-map');
+    const mapBox = mk('div', 'mt-pd-map mt-drill-block');
+    mapBox.appendChild(mk('h3', 'mt-drill-title', 'The block and the area'));
     propMap(mapBox, R, zz.status === 'ok' ? zz.data : []);
     const lg = mk('div', 'mt-pd-legend');
-    [['var(--color-fg)', 'The block'], ['#2f6fb5', 'Flood-related overlay'], [dash.colors[1], 'School zone edge (dashed)'], [dash.colors[2], 'School'], [dash.colors[3], 'Childcare, park, library, hospital']].forEach(([c, t2]) => { const s = mk('span'); const i = mk('i'); i.style.background = c; s.append(i, t2); lg.appendChild(s); });
+    [['var(--color-fg)', 'The block'], ['#2f6fb5', 'Flood-related overlay'], [dash.colors[1], 'School zone edge (dashed)'], [dash.colors[2], 'School'], [dash.colors[3], 'Childcare, park, library, hospital']].forEach(([c, t2]) => { const s2 = mk('span'); const i = mk('i'); i.style.background = c; s2.append(i, t2); lg.appendChild(s2); });
     mapBox.appendChild(lg);
     grid.appendChild(mapBox);
-    const facts = mk('div', 'mt-pd-facts');
-    const fact = (label, val, sub, cls) => { const d = mk('div', 'mt-kpi'); d.append(mk('span', 'mt-kpi-label', label), mk('span', 'mt-kpi-val' + (cls ? ' ' + cls : ''), val)); if (sub) d.appendChild(mk('span', 'mt-kpi-sub', sub)); facts.appendChild(d); };
-    const beds = P ? [P.bedrooms && `${P.bedrooms} bed`, P.bathrooms && `${P.bathrooms} bath`, P.parking && `${P.parking} car`].filter(Boolean).join(' · ') : '';
-    fact('The home', beds || '—', P ? (P.property_type || '') : 'Not in PropRadar yet');
-    fact('Land', R.land_sqm ? `${d3.format(',')(+R.land_sqm)} m²` : '—', 'from the title boundary (Vicmap, the Victorian Government\'s official map data)');
-    fact('Planning zone', R.zone_code || '—', R.zone_description || '');
-    fact('School zone (Year 7, 2027)', R.school_zone ? (R.school_zone.startsWith('Outside') ? 'Outside both' : R.school_zone.replace(/ zone/g, '')) : '—', R.school_zone && R.school_zone.startsWith('Outside') ? 'checked against your two schools' : 'inside the zone');
-    const fl = R.flood_overlay_on_lot && R.flood_overlay_on_lot !== 'None';
-    fact('Flood overlay on the block', fl ? R.flood_overlay_on_lot : 'None', fl ? 'see the planning notes' : `nearest: ${R.nearest_flood_overlay && R.nearest_flood_overlay.startsWith('None') ? 'none within 500 m' : `${R.nearest_flood_overlay} ${fmtM(R.nearest_flood_overlay_m)} away`}`, fl ? 'mt-warn' : 'mt-ok');
-    fact('Recorded past floods', +R.flood_history_on_lot > 0 ? `${R.flood_history_on_lot} on record` : 'None on record', 'state flood history map', +R.flood_history_on_lot > 0 ? 'mt-warn' : 'mt-ok');
-    fact('Bushfire prone area', R.bushfire_prone || '—', '', R.bushfire_prone === 'Yes' ? 'mt-warn' : 'mt-ok');
-    fact('Victorian Heritage Register', R.heritage_register || '—', 'state-listed sites only; council-listed heritage shows as a Heritage Overlay in the planning notes', R.heritage_register && R.heritage_register !== 'None' ? 'mt-warn' : 'mt-ok');
-    grid.appendChild(facts);
+    const nb = mk('div', 'mt-drill-block');
+    nb.appendChild(mk('h3', 'mt-drill-title', "What's nearby"));
+    let nearby = [];
+    try { nearby = JSON.parse(R.nearby || '[]'); } catch { nearby = []; }
+    const ntw = mk('div', 'mt-table-wrap'); const ntb = mk('table', 'mt-table mt-table-compact');
+    const nth = mk('thead'); const nhr = mk('tr'); ['Place', 'Type', 'Distance'].forEach((x, i) => nhr.appendChild(mk('th', i === 2 ? 'mt-r' : null, x))); nth.appendChild(nhr); ntb.appendChild(nth);
+    const nbd = mk('tbody');
+    nearby.forEach((n) => { const tr = mk('tr'); tr.append(mk('td', null, n.name || '(no name)'), mk('td', null, n.kind), mk('td', 'mt-r', fmtM(n.m))); nbd.appendChild(tr); });
+    ntb.appendChild(nbd); ntw.appendChild(ntb); nb.appendChild(ntw);
+    nb.appendChild(mk('p', 'mt-small', 'Straight-line distances.'));
+    grid.appendChild(nb);
     el.appendChild(grid);
 
     // Sales the person collected with the browser extension: nearby, newest first.
@@ -3205,41 +3291,23 @@ mt.lookingUp = (text) => {
       el.appendChild(box);
     }
 
-    const two = mk('div', 'mt-pd-grid');
     const plan = mk('div', 'mt-drill-block');
-    plan.appendChild(mk('h3', 'mt-drill-title', 'Planning, in plain English'));
+    plan.appendChild(mk('h3', 'mt-drill-title', 'Planning details, in plain English'));
     const ul = mk('ul', 'mt-pd-list');
     const zi = explain(R.zone_code, ZONE_INFO); if (zi) ul.appendChild(mk('li', null, `${R.zone_code}: ${zi}`));
-    const ovs = String(R.overlays || '').split('; ').filter(Boolean).map((s) => s.split('|'));
+    const ovs = String(R.overlays || '').split('; ').filter(Boolean).map((s2) => s2.split('|'));
     if (!ovs.length) ul.appendChild(mk('li', null, 'No planning overlays cover this block, so only the zone rules apply.'));
     ovs.forEach(([code, desc]) => ul.appendChild(mk('li', null, `${code}: ${explain(code, OVERLAY_INFO) || desc}`)));
     if (R.other_addresses) ul.appendChild(mk('li', null, `Other addresses at this street number: ${title(R.other_addresses)}. The original block has probably been subdivided.`));
+    if (R.heritage_register && R.heritage_register !== 'None') ul.appendChild(mk('li', null, `Victorian Heritage Register: ${R.heritage_register}. Council-listed heritage shows as a Heritage Overlay above.`));
     plan.appendChild(ul);
     plan.appendChild(mk('p', 'mt-small', 'A guide only. Before buying, get the Section 32 (the seller\'s legal statement about the property) and a planning certificate (the council\'s official record of its zone and overlays), and check the council planning scheme.'));
-    two.appendChild(plan);
-
-    const nb = mk('div', 'mt-drill-block');
-    nb.appendChild(mk('h3', 'mt-drill-title', "What's nearby"));
-    let near = [];
-    try { near = JSON.parse(R.nearby || '[]'); } catch { near = []; }
-    const tw = mk('div', 'mt-table-wrap'); const tb = mk('table', 'mt-table mt-table-compact');
-    const th = mk('thead'); const hr = mk('tr'); ['Place', 'Type', 'Straight-line distance'].forEach((x, i) => { const c = mk('th', i === 2 ? 'mt-r' : null, x); hr.appendChild(c); }); th.appendChild(hr); tb.appendChild(th);
-    const bd = mk('tbody');
-    near.forEach((n) => { const tr = mk('tr'); tr.append(mk('td', null, n.name || '(no name)'), mk('td', null, n.kind), mk('td', 'mt-r', fmtM(n.m))); bd.appendChild(tr); });
-    tb.appendChild(bd); tw.appendChild(tb); nb.appendChild(tw);
-    two.appendChild(nb);
-    el.appendChild(two);
+    el.appendChild(plan);
 
     const mkt = mk('div', 'mt-drill-block');
-    mkt.appendChild(mk('h3', 'mt-drill-title', 'On the market'));
-    const ul2 = mk('ul', 'mt-pd-list');
-    if (!P) ul2.appendChild(mk('li', null, 'PropRadar has no record yet, which usually means it is not for sale. It is searched again every 4 weeks.'));
-    else {
-      const found = H.filter((x) => x.status === 'found');
-      found.filter((x, i) => i === 0 || x.listing_status !== found[i - 1].listing_status).forEach((x) => ul2.appendChild(mk('li', null, `${STATUS[x.listing_status] || title(x.listing_status) || 'Seen'}: first seen ${day(x.changed_at)}`)));
-      ul2.appendChild(mk('li', null, `Last checked ${day(P.checked_at)}. Asking price, price estimate, days on market and past sale prices are on paid PropRadar plans${P.locked_fields ? ` (${P.locked_fields} fields locked)` : ''}; check the listing on Domain or realestate.com.au for the price guide.`));
-    }
-    mkt.appendChild(ul2);
+    mkt.appendChild(mk('h3', 'mt-drill-title', 'The local market'));
+    mkt.appendChild(mt.sqmLinks(W0.postcode, `Its postcode (${String(W0.postcode).replace(/\D/g, '')}) on SQM Research, which only publishes by postcode: `));
+    if (P) mkt.appendChild(mk('p', 'mt-small', `Details last checked ${day(P.checked_at)}.${P.locked_fields ? ` Some PropRadar fields need a paid plan (${P.locked_fields}).` : ''}`));
     const grp = R.school_zone && !R.school_zone.startsWith('Outside') ? R.school_zone.split('; ')[0] : null;
     if (grp) {
       const b = mk('button', 'mt-btn', `See the ${grp} market (My suburbs page) ›`); b.type = 'button';
