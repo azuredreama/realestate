@@ -9,7 +9,7 @@ key comes from, so the credit budget and re-check rules stay the same. Only one 
 import contextlib, importlib.util, io, json, os, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from _common import Base, get_rows, get_csv, put_csv, store
+from _common import Base, get_rows, get_csv, put_csv, store, CREDITS_KEY
 
 LIB = os.path.join(os.path.dirname(HERE), 'lib')
 LOCK = 'lock:lookup'
@@ -54,6 +54,10 @@ def run_lookups():
                 if new_text != text and not (script == 'property_research' and 'UPDATED: 0 researched' in msg):
                     put_csv(ds, new_text)
             report[ds] = msg
+            if ds == 'property_details':      # the month's PropRadar balance, for the watchlist page
+                left = [int(x) for x in __import__('re').findall(r'CREDITS: (\d+)', msg)]
+                if left:
+                    store().cmd('SET', CREDITS_KEY, json.dumps({'left': left[-1], 'checked_at': __import__('time').strftime('%Y-%m-%dT%H:%M:%SZ', __import__('time').gmtime())}))
         return report
 
 

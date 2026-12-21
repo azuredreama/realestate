@@ -240,11 +240,17 @@
       : 'The listener on your PC isn\u2019t running (or the PC is off or asleep). New Section 32 reviews and questions wait until it\u2019s back.';
     window.MT_LISTENER = { on, ...(alive || {}) };
   };
+  // the month's PropRadar balance, as the last lookup read it
+  const showCredits = (c) => {
+    const was = JSON.stringify(window.MT_CREDITS || null), now = JSON.stringify(c || null);
+    window.MT_CREDITS = c || null;
+    if (was !== now) window.dispatchEvent(new CustomEvent('mt-credits'));
+  };
   const checkChanges = async () => {
     if (!signedIn || document.hidden) return;
     try {
       const s = await fetch('/api/session', { credentials: 'same-origin' }).then((r) => r.json());
-      if (s.signed_in) showPC(s.listener);
+      if (s.signed_in) { showPC(s.listener); showCredits(s.credits); }
       if (!s.signed_in || s.changed == null) return;
       if (lastChange !== null && s.changed !== lastChange) {
         for (const [id, st] of state) if (st.status !== 'loading') load(id);
@@ -259,7 +265,7 @@
   window.addEventListener('mt-lang', () => schedule());     // redraw in the new language
 
   // ---------- passcode screen, then the dashboard ----------
-  window.MT_RUNTIME = 5;     // raise when page.html starts needing something new from this file
+  window.MT_RUNTIME = 6;     // raise when page.html starts needing something new from this file
   const boot = async () => {
     const [d, page] = await Promise.all([
       fetch('/datasets.json', { cache: 'no-cache' }).then((r) => r.json()),
@@ -306,7 +312,7 @@
       location.reload();
     });
     const s = await fetch('/api/session', { credentials: 'same-origin' }).then((r) => r.json()).catch(() => ({ signed_in: false }));
-    if (s.signed_in) { signedIn = true; lastChange = s.changed ?? null; showPC(s.listener); boot(); return; }
+    if (s.signed_in) { signedIn = true; lastChange = s.changed ?? null; showPC(s.listener); showCredits(s.credits); boot(); return; }
     const gate = document.getElementById('gate'), form = document.getElementById('signin-form'), msg = document.getElementById('signin-msg');
     gate.hidden = false;
     form.elements.passcode.focus();

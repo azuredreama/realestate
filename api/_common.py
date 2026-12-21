@@ -194,20 +194,22 @@ def touch():
         pass
 
 
+CREDITS_KEY = 'mt:propradar:credits'   # {left, checked_at}: the month's PropRadar balance at the last lookup
 LISTENER_ALIVE = 'mt:listener:alive'   # set by the listener on the owner's PC every minute; gone 3 minutes after it stops
 
 
 def changed_and_listener():
     """The last change time and the listener's latest report, in one storage command (pages ask every 15 s)."""
     try:
-        ch, alive = store().cmd('MGET', 'changed_at', LISTENER_ALIVE)
+        ch, alive, cred = store().cmd('MGET', 'changed_at', LISTENER_ALIVE, CREDITS_KEY)
     except Exception:
-        return '', None
-    try:
-        alive = json.loads(alive) if alive else None
-    except ValueError:
-        alive = None
-    return ch or '', alive
+        return '', None, None
+    def j(v):
+        try:
+            return json.loads(v) if v else None
+        except ValueError:
+            return None
+    return ch or '', j(alive), j(cred)
 
 
 def changed_at():

@@ -192,10 +192,13 @@ def main():
             todo_new.append(it)
         elif r['status'] == 'found' and r['property_id'] and age_days(r) >= RECHECK_DAYS:
             todo_re.append((it, r))
+    remaining = credits()          # the /health check is free: always read the real balance, so the app can show it
+    if remaining is not None:
+        print(f'CREDITS: {remaining}')
     if not todo_new and not todo_re and not dropped:
-        print(f'NOTHING TO DO: {len(items)} watched, none new or due a re-check. No credits used.'); return
+        print(f'NOTHING TO DO: {len(items)} watched, none new or due a re-check. No credits used'
+              + (f'; {remaining} left this month.' if remaining is not None else '.')); return
 
-    remaining = credits() if (todo_new or todo_re) else 0
     if (todo_new or todo_re) and remaining is None:
         print('SKIP: health check failed or not a live key. No credits used.')
         todo_new, todo_re = [], []
@@ -252,6 +255,7 @@ def main():
         after = credits()
         if after is not None:
             spent = remaining - after
+            print(f'CREDITS: {after}')
     os.makedirs(out, exist_ok=True)
     with open(os.path.join(out, 'property_details.csv'), 'w', newline='', encoding='utf-8') as f:
         w = csv.DictWriter(f, fieldnames=COLS, extrasaction='ignore')
@@ -259,7 +263,8 @@ def main():
         for r in sorted(rows + new_rows, key=lambda r: (r['watch_id'], r['changed_at'])):
             w.writerow(r)
     print(f'UPDATED: {len(new_rows)} new rows, {len(dropped)} removed properties dropped, '
-          f'{spent} credits used, about {(remaining or 0) - spent} left this month.')
+          f'{spent} credits used' + (f', about {remaining - spent} left this month.' if remaining is not None else
+                                     ' (credit balance unknown: the PropRadar health check failed).'))
     for n in notes:
         print('  ' + n)
 

@@ -15,9 +15,9 @@ class handler(Base):
         ok = self.signed_in()
         if not ok:
             return self.send(200, {'signed_in': False})
-        changed, alive = changed_and_listener()
+        changed, alive, credits = changed_and_listener()
         # alive: {t, busy} while the listener on the owner's PC is running; None once it has been gone 3 minutes
-        self.send(200, {'signed_in': True, 'changed': changed, 'listener': alive})
+        self.send(200, {'signed_in': True, 'changed': changed, 'listener': alive, 'credits': credits})
 
     def post(self):
         want = os.environ.get('APP_PASSCODE', '').strip()
