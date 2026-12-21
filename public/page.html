@@ -234,6 +234,7 @@
 .mt-wl-field[hidden] { display: none; }
 .mt-wl-how { margin: 4px 0 10px; }
 .mt-proj-note { margin: 6px 0 0; }
+.mt-tr-group td { font-weight: 600; padding-top: 14px; color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); text-transform: uppercase; letter-spacing: .04em; }
 /* property breakdown: summary first, like a listing page */
 .mt-pd-hero { display: grid; gap: 14px; padding: 18px 20px; border: 1px solid var(--color-border-line); border-radius: var(--cds-radius-md, 12px); background: var(--color-panel); }
 .mt-pd-hero h3 { margin: 0; font-size: 1.45rem; line-height: 1.25; }
@@ -2662,7 +2663,7 @@ mt.lookingUp = (text) => {
     done(el);
     if (s.status !== 'ok') return mt.failed(el, s);
     el.replaceChildren();
-    const rows = s.data.filter((r) => r.metric === 'People at open homes' && r.unit === '%').sort((a, b) => (a.date < b.date ? -1 : 1));
+    const rows = s.data.filter((r) => r.metric === 'People at open homes' && r.unit === '%').sort((a, b) => (a.date < b.date ? 1 : -1));   // newest first
     if (!rows.length) { el.textContent = 'No readings yet.'; return; }
     const W = Math.max(280, el.clientWidth), bh = 26;
     const labels = rows.map((r) => `${mt.fmtShort(mt.parseDay(r.date))} · ${r.area}`);
@@ -2894,8 +2895,13 @@ mt.lookingUp = (text) => {
   dash.draw('event-rows', (tb) => {
     const s = dash.data('events');
     if (!status(tb, s, 5)) return;
-    const f = mt.state.evf;
-    for (const r of [...s.data].sort((a, b) => (a.date < b.date ? 1 : -1))) {
+    const f = mt.state.evf, today = new Date().toISOString().slice(0, 10);
+    // what's already happened, newest first; anything still to come sits in its own group underneath
+    const sorted = [...s.data].sort((a, b) => (a.date < b.date ? 1 : -1));
+    const past = sorted.filter((r) => r.date <= today), ahead = sorted.filter((r) => r.date > today).reverse();
+    const group = (text) => { const tr = document.createElement('tr'); tr.className = 'mt-tr-group'; const td = document.createElement('td'); td.colSpan = 5; td.textContent = text; tr.appendChild(td); tb.appendChild(tr); };
+    for (const r of [...past, ...(ahead.length ? [null] : []), ...ahead]) {
+      if (r === null) { group('Coming up'); continue; }
       const tr = document.createElement('tr');
       if (f !== 'all' && r.category !== f) tr.hidden = true;
       cell(tr, mt.fmtDay(mt.parseDay(r.date)));
