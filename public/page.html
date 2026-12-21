@@ -1160,6 +1160,8 @@ window.mt = (() => {
   }
 
   // series [{name, color, pts:[{x,y,extra}], step, dots, bar, width}], markers [{x,label,cat}], band {y0,y1}, refY, xDomain
+  // axis dates: '2027' at a new year, 'Feb' for months, '8 Feb' for days, so labels stay short
+  const shortTime = (d) => (d3.utcYear(d) < d ? (d3.utcMonth(d) < d ? d3.utcFormat('%-d %b')(d) : d3.utcFormat('%b')(d)) : d3.utcFormat('%Y')(d));
   function chart(el, o) {
     el.replaceChildren();
     const xDom = o.xDomain || d3.extent(o.series.flatMap((s) => s.pts), (d) => d.x);
@@ -1183,7 +1185,7 @@ window.mt = (() => {
       .call(d3.axisLeft(y).tickValues(ticksY).tickFormat(o.yFmt).tickSize(-(W - m.l - m.r)))
       .call((g) => g.select('.domain').remove());
     svg.append('g').attr('transform', `translate(0,${H - m.b})`)
-      .call(d3.axisBottom(x).ticks(o.xFmt && o.xFmt(new Date(Date.UTC(2020, 0, 1))) === '2020' ? d3.utcYear.every(Math.max(1, Math.ceil((xDom[1] - xDom[0]) / 3.15e10 / Math.max(2, Math.floor((W - m.l - m.r) / 60))))) : Math.max(2, Math.floor((W - m.l - m.r) / 85))).tickFormat(o.xFmt || null).tickSizeOuter(0));
+      .call(d3.axisBottom(x).ticks(o.xFmt && o.xFmt(new Date(Date.UTC(2020, 0, 1))) === '2020' ? d3.utcYear.every(Math.max(1, Math.ceil((xDom[1] - xDom[0]) / 3.15e10 / Math.max(2, Math.floor((W - m.l - m.r) / 60))))) : Math.max(2, Math.min(12, Math.floor((W - m.l - m.r) / 85)))).tickFormat(o.xFmt || shortTime).tickSizeOuter(0));
     if (o.band) svg.append('rect').attr('x', m.l).attr('width', W - m.l - m.r).attr('y', y(o.band.y1)).attr('height', y(o.band.y0) - y(o.band.y1))
       .style('fill', 'var(--cds-chart-reference)').style('opacity', 0.15);
     if (o.refY != null) svg.append('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', y(o.refY)).attr('y2', y(o.refY))
@@ -1941,23 +1943,26 @@ mt.lookingUp = (text) => {
       // auction numbers swing hard with the seasons: no trend line without last year's same weeks to go by
       if (ratio) return { none: 'No projection for auction numbers yet: they rise and fall with the seasons (they nearly stop over Christmas), and there isn\u2019t a full year of past weekly figures for the coming weeks to go by.' };
     }
-    // damped trend (Holt's method): the recent direction, fading over the coming weeks
-    const s = v.slice(-52).map((p) => p.y), A = 0.5, B = 0.2, PHI = 0.85, res = [];
-    let l = s[0], tr = s[1] - s[0];
-    for (let i = 1; i < s.length; i++) {
-      const f = l + PHI * tr; res.push(s[i] - f);
-      const nl = A * s[i] + (1 - A) * f; tr = B * (nl - l) + (1 - B) * PHI * tr; l = nl;
-    }
-    const sd = d3.deviation(res.slice(-26)) || 0, out = [];
-    let cum = 0, damp = 1;
-    // the Melbourne auction break (about 20 Dec to the end of January): no auction results to project
+    // trend: a straight line through the last 6 months, recent weeks counting most (half-weight after 8 weeks),
+    // started from where things are now and easing slightly the further out it goes
+    const now = +last.x, win = v.filter((p) => now - p.x <= 26 * WK);
+    const wts = win.map((p) => Math.pow(0.5, (now - p.x) / WK / 8)), xs = win.map((p) => (p.x - now) / WK), ys = win.map((p) => p.y);
+    const sw = d3.sum(wts), mx = d3.sum(xs.map((x, i) => x * wts[i])) / sw, my = d3.sum(ys.map((y, i) => y * wts[i])) / sw;
+    const sxx = d3.sum(xs.map((x, i) => wts[i] * (x - mx) ** 2)), slope = sxx ? d3.sum(xs.map((x, i) => wts[i] * (x - mx) * (ys[i] - my))) / sxx : 0;
+    const noisy = key === 'clearance';
+    const level = noisy ? d3.mean(v.slice(-4), (p) => p.y) : last.y;      // weekly auction results bounce: start from the 4-week average
+    const resid = noisy ? win.map((p, i) => p.y - (my + slope * (xs[i] - mx))) : d3.pairs(v.slice(-27)).map(([a, b]) => b.y - a.y - slope);
+    const sd = d3.deviation(resid) || 0, out = [];
+    // the Melbourne auction break (about 20 Dec to the end of January): no auction results there, so the line runs straight across
     const brk = (d) => key === 'clearance' && ((d.getUTCMonth() === 11 && d.getUTCDate() >= 20) || d.getUTCMonth() === 0);
+    let move = 0, step = slope;
     for (let h = 1; h <= H_WEEKS; h++) {
-      damp *= PHI; cum += damp;
-      const x = new Date(+last.x + h * WK), y = l + cum * tr, spread = 1.28 * sd * Math.sqrt(1 + h / 4);
-      out.push(brk(x) ? { x, y: null } : { x, y, lo: y - spread, hi: y + spread });
+      move += step; step *= 0.97;
+      const x = new Date(now + h * WK), y = level + move;
+      const spread = 1.28 * sd * (noisy ? Math.sqrt(1 + h / 4) : Math.sqrt(h));
+      if (!brk(x)) out.push({ x, y, lo: y - spread, hi: y + spread });
     }
-    return { pts: out, gap: out.some((p) => p.y == null), how: 'the recent trend, flattening out over the coming weeks' };
+    return { pts: out, gap: out.length < H_WEEKS, how: 'the trend over the last 6 months (recent weeks count most), easing a little further out' };
   };
   const PROJ_LIMITS = { clearance: [0, 100], auctions: [0, Infinity], prices: [-60, 60], rent: [0, Infinity] };
   const PROJ_ROUND = { clearance: 10, auctions: 1, prices: 10, rent: 1 };
@@ -2005,7 +2010,7 @@ mt.lookingUp = (text) => {
       const note = document.createElement('p'); note.className = 'mt-small mt-proj-note';
       note.innerHTML = '<span class="mt-proj-key" aria-hidden="true"></span>';
       note.appendChild(document.createTextNode(`Dashed line and shaded band: our own projection for the next 3 months, worked out from ${P.how}. `
-        + (P.gap ? 'It skips the Christmas break, when almost no auctions are held. ' : '')
+        + (P.gap ? 'It runs straight across the Christmas break, when almost no auctions are held. ' : '')
         + 'The band is where it\u2019s likely to land (about 8 times in 10). It\u2019s a calculation from this chart\u2019s data, not a forecast from any source; the Forecast tab has experts\u2019 views.'));
       el.appendChild(note);
     }
