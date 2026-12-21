@@ -96,13 +96,20 @@ def _lower(v):
     return str(v or '').strip().lower()
 
 
+def _pdf_url(v):
+    """A Statement of Information PDF on the listing sites' own file hosts, or ''."""
+    v = str(v or '').strip()
+    return v if len(v) <= 400 and re.fullmatch(
+        r'https://([a-z0-9-]+\.)*(domainstatic\.com\.au|reastatic\.net|realestate\.com\.au|domain\.com\.au)/[A-Za-z0-9/_.+,%=-]*\.pdf', v) else ''
+
+
 def _soi(events):
     """The agent's Statement of Information: its PDF link and the indicative price, from the newest saved listing that has them."""
-    url = next((u for u in (_url(e.get('soi_url')) for e in events) if u and u.lower().split('?')[0].endswith('.pdf')), '')
+    url = next((u for u in (_pdf_url(e.get('soi_url')) for e in events) if u), '')
     stmt = next((s for s in (_txt(str(e.get('price_statement') or '').replace('*', ''), 120) for e in events) if s), '')
     if not url and not stmt:
         return None
-    site = next((_txt(e.get('site'), 40) for e in events if _url(e.get('soi_url')) == url and url), '')
+    site = next((_txt(e.get('site'), 40) for e in events if url and _pdf_url(e.get('soi_url')) == url), '')
     return {'url': url, 'statement': stmt, 'from': site}
 
 
