@@ -233,6 +233,8 @@
 .mt-input:focus { outline: 2px solid var(--mt-a); outline-offset: 1px; border-color: var(--mt-a); }
 .mt-wl-field[hidden] { display: none; }
 .mt-wl-how { margin: 4px 0 10px; }
+.mt-proj-note { margin: 6px 0 0; }
+.mt-proj-key { display: inline-block; width: 22px; height: 0; border-top: 2px dashed var(--cds-chart-series-1, currentColor); vertical-align: middle; margin-right: 6px; }
 .mt-wl-agency { display: block; margin-top: 2px; }
 .mt-pd-agency { margin: 12px 0 16px; padding: 12px 14px; background: var(--color-bg-subtle, rgba(127,127,127,.06)); border-radius: var(--cds-radius-md, 10px); }
 .mt-pd-agency h4 { margin: 0 0 6px; }
@@ -613,6 +615,11 @@
             <button type="button" class="mt-btn" data-mt-ev="Government &amp; tax" aria-pressed="true"><span class="mt-dot" data-draw="evdot" data-cat="Government &amp; tax"></span>Government &amp; tax</button>
             <button type="button" class="mt-btn" data-mt-ev="Lending rules" aria-pressed="true"><span class="mt-dot" data-draw="evdot" data-cat="Lending rules"></span>Lending rules</button>
             <button type="button" class="mt-btn" data-mt-ev="Holidays &amp; big events" aria-pressed="false"><span class="mt-dot" data-draw="evdot" data-cat="Holidays &amp; big events"></span>Holidays &amp; big events</button>
+          </div>
+          <div class="mt-seg" role="group" aria-label="Our projection">
+            <span class="mt-seg-label">Our projection</span>
+            <button type="button" class="mt-btn" data-mt-proj="on" aria-pressed="true">Show</button>
+            <button type="button" class="mt-btn" data-mt-proj="off" aria-pressed="false">Hide</button>
           </div>
         </div>
         <div class="mt-chart dash-skeleton" data-draw="chart-pulse" data-source="melb_weekly cash_rate events"></div>
@@ -1122,7 +1129,7 @@ window.mt = (() => {
   const pct = (v, dp = 1) => v == null ? '—' : `${(+v).toFixed(dp)}%`;
   const signed = (v, unit = '%', dp = 1) => v == null ? '—' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(+v).toFixed(dp)}${unit}`;
   const safeUrl = (u) => (typeof u === 'string' && /^https?:\/\//.test(u)) ? u : null;
-  const state = { metric: 'clearance', range: 'all', ev: new Set(['rates', 'Government & tax', 'Lending rules']), loans: 'share', region: null, evf: 'all', subq: '', subsort: 'total', subarea: 'all', fork: 'price', pt: 'all', drill: null, prop: null, tile: null };
+  const state = { metric: 'clearance', range: 'all', proj: 'on', ev: new Set(['rates', 'Government & tax', 'Lending rules']), loans: 'share', region: null, evf: 'all', subq: '', subsort: 'total', subarea: 'all', fork: 'price', pt: 'all', drill: null, prop: null, tile: null };
   const catColor = (c) => ({
     rates: 'var(--cds-chart-reference)',
     actual: 'var(--cds-chart-reference)',
@@ -1223,7 +1230,7 @@ window.mt = (() => {
         for (const s of plotted) {
           let p = s.pts.find((d) => +d.x === xv);
           if (!p && s.step) p = [...s.pts].reverse().find((d) => +d.x <= xv);
-          if (p && p.y != null) {
+          if (p && p.y != null && !p.noTip) {
             const row = tip.append('div');
             row.append('span').attr('class', 'mt-key').style('background', s.color);
             row.append('span').text(`${s.name}: ${(o.fmtTip || o.yFmt)(p.v != null ? p.v : p.y)}${p.extra ? ' · ' + p.extra : ''}`);
@@ -1666,6 +1673,7 @@ mt.lookingUp = (text) => {
   };
   group('data-mt-metric', 'metric', ['chart-pulse']);
   group('data-mt-range', 'range', ['chart-pulse']);
+  group('data-mt-proj', 'proj', ['chart-pulse']);
   group('data-mt-ev', 'ev', ['chart-pulse'], false);
   group('data-mt-loans', 'loans', ['chart-loans', 'loans-legend']);
   group('data-mt-evf', 'evf', ['timeline', 'event-rows']);
@@ -1907,6 +1915,53 @@ mt.lookingUp = (text) => {
     rent: { name: 'Typical weekly rent', field: 'median_rent', fmt: (v) => `$${Math.round(v)}` },
   };
 
+  // Our own projection for the next 13 weeks: a calculation from the data on this chart, not a forecast from any source.
+  // Auctions and the clearance rate follow last year's same weeks (they're strongly seasonal: Christmas, Easter,
+  // the Grand Final), adjusted by how this year is running; prices and rents follow the recent trend, flattening out.
+  const H_WEEKS = 13, WK = 7 * 864e5;
+  const project = (pts, key) => {
+    const v = pts.filter((p) => p.y != null);
+    if (v.length < 12) return null;
+    const last = v[v.length - 1];
+    const at = (t) => { let best = null, bd = 4 * 864e5; for (const p of v) { const d = Math.abs(p.x - t); if (d <= bd) { bd = d; best = p; } } return best ? best.y : null; };
+    if (key === 'clearance' || key === 'auctions') {
+      const ratio = key === 'auctions';
+      const adj = v.slice(-8).map((p) => [p.y, at(+p.x - 52 * WK)]).filter(([, b]) => b != null && b > 0).map(([a, b]) => (ratio ? a / b : a - b));
+      if (adj.length >= 5) {
+        const m = d3.mean(adj), sd = d3.deviation(adj) || 0, out = [];
+        for (let h = 1; h <= H_WEEKS; h++) {
+          const t = +last.x + h * WK, base = at(t - 52 * WK);
+          if (base == null) continue;
+          const y = ratio ? base * m : base + m;
+          const spread = (ratio ? base * sd : sd + 2) * 1.28 * Math.sqrt(1 + h / 6);
+          out.push({ x: new Date(t), y, lo: y - spread, hi: y + spread });
+        }
+        if (out.length >= H_WEEKS - 2) return { pts: out, how: 'the same weeks last year, adjusted for how this year is running (auctions follow the seasons)' };
+      }
+      // auction numbers swing hard with the seasons: no trend line without last year's same weeks to go by
+      if (ratio) return { none: 'No projection for auction numbers yet: they rise and fall with the seasons (they nearly stop over Christmas), and there isn\u2019t a full year of past weekly figures for the coming weeks to go by.' };
+    }
+    // damped trend (Holt's method): the recent direction, fading over the coming weeks
+    const s = v.slice(-52).map((p) => p.y), A = 0.5, B = 0.2, PHI = 0.85, res = [];
+    let l = s[0], tr = s[1] - s[0];
+    for (let i = 1; i < s.length; i++) {
+      const f = l + PHI * tr; res.push(s[i] - f);
+      const nl = A * s[i] + (1 - A) * f; tr = B * (nl - l) + (1 - B) * PHI * tr; l = nl;
+    }
+    const sd = d3.deviation(res.slice(-26)) || 0, out = [];
+    let cum = 0, damp = 1;
+    // the Melbourne auction break (about 20 Dec to the end of January): no auction results to project
+    const brk = (d) => key === 'clearance' && ((d.getUTCMonth() === 11 && d.getUTCDate() >= 20) || d.getUTCMonth() === 0);
+    for (let h = 1; h <= H_WEEKS; h++) {
+      damp *= PHI; cum += damp;
+      const x = new Date(+last.x + h * WK), y = l + cum * tr, spread = 1.28 * sd * Math.sqrt(1 + h / 4);
+      out.push(brk(x) ? { x, y: null } : { x, y, lo: y - spread, hi: y + spread });
+    }
+    return { pts: out, gap: out.some((p) => p.y == null), how: 'the recent trend, flattening out over the coming weeks' };
+  };
+  const PROJ_LIMITS = { clearance: [0, 100], auctions: [0, Infinity], prices: [-60, 60], rent: [0, Infinity] };
+  const PROJ_ROUND = { clearance: 10, auctions: 1, prices: 10, rent: 1 };
+
   dash.draw('chart-pulse', (el) => {
     const w = dash.data('melb_weekly');
     if (w.status === 'loading') return;
@@ -1917,11 +1972,43 @@ mt.lookingUp = (text) => {
     if (!pts.length) { el.textContent = 'No data yet.'; return; }
     const last = pts[pts.length - 1].x;
     const from = mt.state.range === 'all' ? pts[0].x : d3.utcWeek.offset(last, -(+mt.state.range));
+    const series = [{ name: M.name, color: dash.colors[0], pts, dots: !M.bar, bar: M.bar }];
+    const key = mt.state.metric, P = mt.state.proj !== 'off' ? project(pts, key) : null;
+    let end = last, areas = null;
+    if (P && P.none) {
+      mt.chart(el, { series, markers: mt.eventMarkers(mt.state.ev), yFmt: M.fmt, refY: M.ref, height: 270, xDomain: [from, last],
+        aria: `Weekly chart of Melbourne ${M.name.toLowerCase()} with selected events marked` });
+      el.appendChild(Object.assign(document.createElement('p'), { className: 'mt-small mt-proj-note', textContent: P.none }));
+      return;
+    }
+    if (P) {
+      const [lo, hi] = PROJ_LIMITS[key], k = PROJ_ROUND[key];
+      const fix = (y) => Math.round(Math.min(hi, Math.max(lo, y)) * k) / k;
+      const L = [...pts].reverse().find((p) => p.y != null);
+      series.push({ name: 'Our projection (not a forecast)', color: dash.colors[0], dash: true, width: 2,
+        pts: [{ x: L.x, y: L.y, noTip: true }, ...P.pts.map((p) => (p.y == null ? { x: p.x, y: null } : { x: p.x, y: fix(p.y), extra: `likely ${M.fmt(fix(p.lo))} to ${M.fmt(fix(p.hi))}` }))] });
+      // the shaded range, in pieces around any gap
+      areas = [];
+      let cur = [{ x: L.x, y0: L.y, y1: L.y }];
+      for (const p of P.pts) {
+        if (p.y == null) { if (cur.length > 1) areas.push(cur); cur = []; continue; }
+        cur.push({ x: p.x, y0: fix(p.lo), y1: fix(p.hi) });
+      }
+      if (cur.length > 1) areas.push(cur); else if (cur.length === 1) areas.push([cur[0], { ...cur[0], x: new Date(+cur[0].x + 3 * 864e5) }]);
+      end = P.pts[P.pts.length - 1].x;
+    }
     mt.chart(el, {
-      series: [{ name: M.name, color: dash.colors[0], pts, dots: !M.bar, bar: M.bar }],
-      markers: mt.eventMarkers(mt.state.ev), yFmt: M.fmt, refY: M.ref, height: 270, xDomain: [from, last],
-      aria: `Weekly chart of Melbourne ${M.name.toLowerCase()} with selected events marked`,
+      series, areas, markers: mt.eventMarkers(mt.state.ev), yFmt: M.fmt, refY: M.ref, height: 270, xDomain: [from, end],
+      aria: `Weekly chart of Melbourne ${M.name.toLowerCase()} with selected events marked` + (P ? ', and our own projection for the next 3 months' : ''),
     });
+    if (P) {
+      const note = document.createElement('p'); note.className = 'mt-small mt-proj-note';
+      note.innerHTML = '<span class="mt-proj-key" aria-hidden="true"></span>';
+      note.appendChild(document.createTextNode(`Dashed line and shaded band: our own projection for the next 3 months, worked out from ${P.how}. `
+        + (P.gap ? 'It skips the Christmas break, when almost no auctions are held. ' : '')
+        + 'The band is where it\u2019s likely to land (about 8 times in 10). It\u2019s a calculation from this chart\u2019s data, not a forecast from any source; the Forecast tab has experts\u2019 views.'));
+      el.appendChild(note);
+    }
   });
 
   const pickRegion = (g) => { mt.state.region = g; dash.draw('heatmap'); dash.draw('region-chart'); dash.draw('region-title'); };
