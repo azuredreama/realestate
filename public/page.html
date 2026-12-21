@@ -2899,6 +2899,21 @@ mt.lookingUp = (text) => {
     add('p', 'mt-small', `From the ${ag.from || 'saved'} listing page.`);
     return box;
   };
+  // the agent's Statement of Information (Victoria's price guide): the PDF link and its indicative price
+  mt.soiBits = (W, full) => {
+    const s = W && W.soi;
+    if (!s || (!s.url && !s.statement)) return null;
+    const box = document.createElement(full ? 'p' : 'span');
+    box.className = full ? 'mt-note mt-pd-soi' : 'mt-small mt-wl-agency';
+    if (s.statement) box.appendChild(document.createTextNode(full ? `${s.statement} (the agent's Statement of Information)` : s.statement));
+    const u = mt.safeUrl(s.url);
+    if (u) {
+      if (s.statement) box.appendChild(document.createTextNode(' · '));
+      const a = document.createElement('a'); a.href = u; a.target = '_blank'; a.rel = 'noopener noreferrer';
+      a.textContent = 'Statement of Information (PDF) ↗'; box.appendChild(a);
+    } else if (full) box.appendChild(document.createTextNode('. The PDF link wasn\u2019t in the saved page.'));
+    return box;
+  };
   const STATUS = { on_market: 'For sale', under_offer: 'Under offer', withdrawn: 'Withdrawn (no sale recorded)', sold: 'Sold' };
   // The details' link goes to PropRadar, or to the listing they were saved from with the browser extension.
   mt.linkLabel = (u) => { const h = String(u).replace(/^https:\/\/(www\.)?/, '').split('/')[0]; return /propradar/.test(h) ? 'PropRadar page' : `Listing on ${h}`; };
@@ -3041,6 +3056,7 @@ mt.lookingUp = (text) => {
     if (u) { const a = mk('a', 'mt-small', mt.linkLabel(u)); a.href = u; a.target = '_blank'; a.rel = 'noopener noreferrer'; head.appendChild(a); }
     el.appendChild(head);
     if (P && mt.priceNote(P)) el.appendChild(mk('p', 'mt-note', `${mt.priceNote(P)} (${String(P.message).split(';')[0]}).`));
+    { const soi = mt.soiBits(W0, true); if (soi) el.appendChild(soi); }
     { const agb = mt.agencyBlock(W0, true); if (agb) el.appendChild(agb); }
     if (!W0.address) { el.appendChild(mk('p', 'mt-note', "This listing's link doesn't include the street address. Open the listing and save it with the browser extension, and its details will fill in.")); return; }
     el.appendChild(mt.sqmLinks(W0.postcode, `Its postcode (${String(W0.postcode).replace(/\D/g, '')}) on SQM Research, which only publishes by postcode: `));
@@ -3167,6 +3183,7 @@ mt.lookingUp = (text) => {
       if (L && L.matched_address && !L.matched_address.toUpperCase().startsWith(String(r.address).toUpperCase() + ',')) line(a, 'Matched: ' + L.matched_address, 'mt-small');
       if (r.note) line(a, r.note, 'mt-small');
       const agb = mt.agencyBlock(r, false); if (agb) a.appendChild(agb);
+      const soi = mt.soiBits(r, false); if (soi) a.appendChild(soi);
       if (!L && !r.address) {
         cell(tr, '—'); cell(tr, '—');
         cell(tr, 'Waiting for its address: open the listing and save it with the browser extension.', 'mt-small'); cell(tr, '—');

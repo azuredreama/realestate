@@ -287,7 +287,7 @@ class Importer:
         keep_p = ('address', 'street', 'suburb', 'postcode', 'property_type', 'bedrooms', 'bathrooms', 'car_spaces',
                   'land_size', 'land_unit', 'latitude', 'longitude', 'events')
         keep_e = ('listing_id', 'channel', 'section', 'status', 'site', 'url', 'price_text', 'price_min', 'price_max',
-                  'agency', 'agents', 'agent_titles', 'agency_info',
+                  'agency', 'agents', 'agent_titles', 'agency_info', 'soi_url', 'price_statement',
                   'sold_date', 'sale_method', 'sale_method_hint', 'source_file', 'seen_in', 'as_of', 'listed_date',
                   'days_listed', 'price_change', 'inspections')
         self.add_agency_details(data)

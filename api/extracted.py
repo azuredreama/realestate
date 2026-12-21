@@ -96,6 +96,16 @@ def _lower(v):
     return str(v or '').strip().lower()
 
 
+def _soi(events):
+    """The agent's Statement of Information: its PDF link and the indicative price, from the newest saved listing that has them."""
+    url = next((u for u in (_url(e.get('soi_url')) for e in events) if u and u.lower().split('?')[0].endswith('.pdf')), '')
+    stmt = next((s for s in (_txt(str(e.get('price_statement') or '').replace('*', ''), 120) for e in events) if s), '')
+    if not url and not stmt:
+        return None
+    site = next((_txt(e.get('site'), 40) for e in events if _url(e.get('soi_url')) == url and url), '')
+    return {'url': url, 'statement': stmt, 'from': site}
+
+
 def _agency(events):
     """The selling agency and its agents, from the newest saved listing that names them."""
     for e in events:
@@ -238,6 +248,10 @@ class handler(Base):
             changed, _ = record_details(details, w['id'], w['data'], b, _url(e.get('url')), msg, now,
                                         suburb=_txt(p.get('suburb'), 60), postcode=postcode)
             matched.append({'watch_id': w['id'], 'address': w['data']['address'], 'changed': changed, 'latest': msg})
+            soi = _soi(events)
+            if soi and soi != w['data'].get('soi'):
+                w['data']['soi'] = soi
+                db.cmd('HSET', 'rows:' + WL, w['id'], json.dumps(w['data']))
             ag = _agency(events)
             if ag:
                 old = w['data'].get('agency') if isinstance(w['data'].get('agency'), dict) else {}
