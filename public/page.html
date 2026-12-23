@@ -254,6 +254,24 @@
   #page-mine .mt-table th, #page-mine .mt-table td { padding-left: 4px; padding-right: 6px; font-size: var(--cds-font-size-caption); overflow-wrap: anywhere; }
   .mt-qa ul { padding-left: 22px; } .mt-qa summary span, .mt-eg { margin-left: 0; }
 }
+.mt-lead-in { margin: 8px 0 12px; max-width: 74ch; font-weight: 500; }
+#page-mine h3 { margin: 20px 0 8px; }
+.mt-mine-form { margin: 12px 0; display: grid; gap: 12px; }
+.mt-mine-set { border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: 10px 14px 14px; margin: 0; min-width: 0; }
+.mt-mine-set legend { font-weight: 600; padding: 0 6px; }
+.mt-mine-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px 14px; align-items: end; }
+.mt-mine-fields .mt-seg-label { margin: 0; }
+.mt-input.mt-guess { font-style: italic; color: var(--color-fg-muted); border-style: dashed; }
+.mt-mine-save { display: flex; gap: 12px; align-items: center; }
+.mt-mine-block { border-top: 1px solid var(--color-border-line); padding-bottom: 14px; }
+.mt-mine-kpis { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); margin-bottom: 12px; }
+.mt-mine-bar { display: flex; gap: 2px; height: 26px; margin: 8px 0 10px; }
+.mt-mine-bar span { flex: 1 1 0; min-width: 2px; border-radius: 4px; }
+.mt-mine-block .mt-eg { margin-left: 0; margin-bottom: 12px; }
+.mt-chart[hidden] { display: none; }
+.mt-mine-chat { border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); height: min(520px, 75vh); overflow: hidden; }
+.mt-mine-chat .mt-s32-chat { height: 100%; border-left: 0; }
+@media (max-width: 600px) { .mt-mine-fields, .mt-mine-kpis { grid-template-columns: 1fr 1fr; } .mt-mine-fields .mt-seg-label { overflow-wrap: anywhere; } }
 .mt-tr-group td { font-weight: 600; padding-top: 14px; color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); text-transform: uppercase; letter-spacing: .04em; }
 /* property breakdown: summary first, like a listing page */
 .mt-pd-hero { display: grid; gap: 14px; padding: 18px 20px; border: 1px solid var(--color-border-line); border-radius: var(--cds-radius-md, 12px); background: var(--color-panel); }
@@ -461,6 +479,7 @@
 .mt-s32-msg.error { align-self: flex-start; color: var(--cds-chart-status-critical); border: 1px solid color-mix(in srgb, var(--cds-chart-status-critical) 40%, transparent); }
 .mt-s32-msg p { margin: 0 0 .5em; } .mt-s32-msg p:last-child { margin: 0; }
 .mt-s32-msg ul, .mt-s32-msg ol { margin: .3em 0 .5em; padding-left: 1.2em; }
+.mt-s32-msg .mt-table { min-width: 0; width: 100%; margin: .3em 0 .6em; }
 .mt-s32-meta2 { display: block; margin-top: 4px; }
 .mt-s32-msg time { font-size: 12px; opacity: .65; }
 .mt-s32-trnote { display: inline-block; margin: 0 8px 0 0; font-size: 12px; opacity: .7; text-decoration: underline dotted; text-underline-offset: 2px; cursor: pointer; }
@@ -1129,6 +1148,47 @@
         <div class="mt-mine-grid" data-draw="mine-homes" data-source="my_properties"></div>
       </section>
 
+      <section class="mt-card" id="mine-chat">
+        <h2>Ask Claude about your properties</h2>
+        <div data-draw="mine-chat" data-source="my_properties"></div>
+      </section>
+
+      <section class="mt-card" id="mine-value">
+        <h2>Value over time</h2>
+        <p class="mt-note">Log a value whenever you get one: an agent's appraisal, a bank valuation or an online estimate. A few a year is enough to see the direction.</p>
+        <div data-draw="mine-value" data-source="my_properties reiv_suburbs"></div>
+      </section>
+
+      <section class="mt-card" id="mine-when">
+        <h2>When to sell, and who to sell to</h2>
+        <div data-draw="mine-when" data-source="my_properties melb_weekly cash_rate vic_lending predictions reiv_suburbs"></div>
+        <h3>Dates that matter</h3>
+        <div class="mt-table-wrap"><table class="mt-table">
+          <thead><tr><th>When</th><th>Why it matters</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">February to May 2027</th><td>The autumn selling season. Prices are still expected to be soft, so this suits a need to sell more than a wish for the best price.</td></tr>
+            <tr><th scope="row">By 30 June 2027</th><td>Sign the contract by now and any gain on the investment property is taxed fully under the old 50% discount. If you're selling at a loss, this date matters less for the property and more for the shares you want to use the loss on.</td></tr>
+            <tr><th scope="row">From 1 July 2027</th><td>Growth from here is taxed under the new rules. Investors who bought existing homes after 12 May 2026 can no longer use rental losses against wages.</td></tr>
+            <tr><th scope="row">Second half of 2027</th><td>When Domain and ANZ expect prices to steady or start recovering, and banks expect rate cuts to be under way. Spring (September to November) is also the busiest selling season.</td></tr>
+            <tr><th scope="row">When the lease ends</th><td>You can't end a fixed-term lease early because you're selling. To sell empty, renters need at least 90 days' notice with evidence of the sale, and you can't re-let the home for 6 months after giving it.</td></tr>
+          </tbody></table></div>
+        <h3>Investor or owner-occupier?</h3>
+        <p class="mt-lead-in"><strong>The evidence leans towards owner-occupiers for both homes.</strong> Investors are borrowing less, and the next investor can't use rental losses on an existing home against their wage from July 2027.</p>
+        <div class="mt-table-wrap"><table class="mt-table">
+          <thead><tr><th>Buyer</th><th>What draws them</th><th>How to sell to them</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">First-home buyers</th><td>Price limits. Victorian stamp duty is reduced for them up to $750,000, so a price just under that can widen the field.</td><td>Sell empty and well presented. Show transport, schools and move-in condition.</td></tr>
+            <tr><th scope="row">Upgraders and families</th><td>Bedrooms, land, parking and a finished home. They pay with their hearts more than their spreadsheets.</td><td>Sell empty, style it, and choose spring or autumn.</td></tr>
+            <tr><th scope="row">Investors</th><td>Rent compared with price. The chart under "What the next investor would face" shows how that looks at your price.</td><td>Sell with a good tenant in place. This suits you if the lease has long to run, but expect fewer bidders.</td></tr>
+          </tbody></table></div>
+      </section>
+
+      <section class="mt-card" id="mine-calc">
+        <h2>Sale and negative gearing calculator</h2>
+        <p class="mt-note">Pick a home and change any number. The charts update as you type.</p>
+        <div data-draw="mine-calc" data-source="my_properties cash_rate reiv_suburbs"></div>
+      </section>
+
       <section class="mt-card" id="mine-key">
         <h2>Two different losses</h2>
         <p class="mt-note">Most of the questions below turn on which kind of loss you have.</p>
@@ -1231,9 +1291,9 @@
           </ul>
         </details>
         <details class="mt-qa">
-          <summary><b>Can your own home become a rental and be negatively geared?</b><span>It appears so, because you owned it before 12 May 2026. Confirm this with an accountant.</span></summary>
+          <summary><b>Can your own home become a rental and be negatively geared?</b><span>You can rent it out. Whether its losses can still cut tax on your wage isn't clearly settled, so confirm with an accountant.</span></summary>
           <ul>
-            <li>What counts is when you bought it, not when you first rent it out. This assumes you signed the contract before 7:30pm on 12 May 2026. We found this confirmed by one tax guide rather than the tax office itself.</li>
+            <li>The new limits apply to homes bought after 7:30pm on 12 May 2026, which suggests yours keeps negative gearing. One tax guide says so, but the accountants' professional body listed it as an open question and we found no clear tax office answer.</li>
             <li><strong>You don't strictly need a loan, but without one there's rarely a loss.</strong> Interest is usually the biggest cost. If little is owing, the rent will probably exceed the costs and you'd pay tax on the difference.</li>
             <li><strong>Borrowing more against it doesn't automatically help.</strong> Interest is deductible based on what the money was spent on. Borrow against this home to buy a new one to live in, and that interest isn't deductible.</li>
             <li>The same goes for redraw: money taken out for private use isn't deductible. An offset account keeps the original loan intact, so it's the safer place for spare cash before you move.</li>
@@ -1266,7 +1326,7 @@
           <li>If I rent out my home, does it keep negative gearing, and how much of the loan is deductible?</li>
           <li>Which home should I treat as my main residence for capital gains tax?</li>
         </ol>
-        <p class="mt-small">General information, not tax or financial advice. Checked 23 December 2026. Rules can change, so have a registered tax agent confirm them for your situation before you sell, buy or borrow.</p>
+        <p class="mt-small">General information, not tax or financial advice. Checked 24 December 2026. Rules can change, so have a registered tax agent confirm them for your situation before you sell, buy or borrow.</p>
         <p class="mt-src">Sources:
           <a href="https://budget.gov.au/content/factsheets/download/tax-explainers-negative-gearing-capital-gains-tax.pdf" target="_blank" rel="noopener noreferrer">Budget tax explainer</a> ·
           <a href="https://www.ato.gov.au/about-ato/new-legislation/in-detail/individuals/tax-reform-boosting-home-ownership-reforming-negative-gearing-and-capital-gains-tax" target="_blank" rel="noopener noreferrer">ATO: tax reform</a> ·
@@ -1278,7 +1338,12 @@
           <a href="https://www.sro.vic.gov.au/land-tax/land-tax-frequently-asked-questions" target="_blank" rel="noopener noreferrer">Victorian land tax</a> ·
           <a href="https://bpag.net.au/guides/negative-gearing-changes" target="_blank" rel="noopener noreferrer">BPAG: homes rented out later</a> ·
           <a href="https://australiadevelops.com.au/new-build-negative-gearing-definition/" target="_blank" rel="noopener noreferrer">Australia Develops: new-build definition</a> ·
-          <a href="https://kalkine.com.au/news/financial/capital-losses-and-the-new-cgt-ordering-rules-from-july-2027" target="_blank" rel="noopener noreferrer">Kalkine: loss order from July 2027</a>
+          <a href="https://kalkine.com.au/news/financial/capital-losses-and-the-new-cgt-ordering-rules-from-july-2027" target="_blank" rel="noopener noreferrer">Kalkine: loss order from July 2027</a> ·
+          <a href="https://www.ato.gov.au/negativegearing" target="_blank" rel="noopener noreferrer">ATO: negative gearing changes</a> ·
+          <a href="https://www.charteredaccountantsanz.com/news-and-analysis/news/federal-budget-2026-27-negative-gearing" target="_blank" rel="noopener noreferrer">CA ANZ: open questions</a> ·
+          <a href="https://www.consumer.vic.gov.au/housing/renting/moving-out-giving-notice-and-evictions/notice-to-vacate/notice-to-vacate-in-rental-properties" target="_blank" rel="noopener noreferrer">Consumer Affairs Victoria: notice to vacate</a> ·
+          <a href="https://propertyupdate.com.au/australian-property-prices-tipped-to-recover-in-2027-but-the-next-upswing-will-look-very-different/" target="_blank" rel="noopener noreferrer">Property Update: Domain's 2027 forecast</a> ·
+          <a href="https://www.wolterskluwer.com/en-au/expert-insights/marginal-tax-rates-australian-taxpayers" target="_blank" rel="noopener noreferrer">Wolters Kluwer: tax rates</a>
         </p>
       </section>
     </div>
@@ -3763,17 +3828,382 @@ dash.draw('mine-homes', (el) => {
     home: ['Your home', 'mt-badge-on', ['No capital gains tax when you sell, while it stays your main residence.', 'No Victorian land tax while you live there.', 'If you rent it out, the rent is taxed, the costs become deductible and land tax can start.']],
     investment: ['Investment property', '', ['Yearly rental losses can reduce tax on your wage until you sell, if you bought it before 12 May 2026.', 'Selling for less than it cost you makes a capital loss, which carries forward with no expiry.', "Land tax applies when your taxable land totals $50,000 or more."]],
   };
-  for (const r of [...s.data].sort((a, b) => (+a.order || 0) - (+b.order || 0))) {
+  for (const r of s.data.filter((x) => x.address).sort((a, b) => (+a.order || 0) - (+b.order || 0))) {
     const [label, cls, notes] = ROLE[r.role] || [r.role || 'Home', '', []];
     const card = mk('div', 'mt-pd-hero');
     const top = mk('div');
     top.appendChild(mk('h3', null, r.address));
     const sub = mk('div', 'mt-pd-sub'); sub.append(mk('span', `mt-badge ${cls}`, label), mk('span', 'mt-small', `${r.suburb} VIC ${r.postcode}`)); top.appendChild(sub);
+    if (r.price) sub.appendChild(mk('span', 'mt-small', `Bought for $${(+r.price).toLocaleString('en-AU')}`));
     const ul = mk('ul', 'mt-pd-list'); notes.forEach((t) => ul.appendChild(mk('li', null, t)));
     card.append(top, ul, mt.sqmLinks(r.postcode, `Postcode ${r.postcode} on SQM Research: `));
     el.appendChild(card);
   }
 });
+
+// My properties: value log, selling signals, and the sale / negative gearing calculator.
+// The figures come from saved rows behind the passcode; this (public) file holds only the method.
+(() => {
+  const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const $$ = (v) => (v == null || isNaN(v) ? '\u2014' : `${v < 0 ? '\u2212' : ''}$${Math.round(Math.abs(v)).toLocaleString('en-AU')}`);
+  const $k = (v) => `${v < 0 ? '\u2212' : ''}$${Math.round(Math.abs(v) / 1000).toLocaleString('en-AU')}k`;
+  const DAY = 864e5, YEAR = 365.25 * DAY, NEW_RULES = Date.UTC(2027, 6, 1);
+  const midnight = () => { const d = new Date(); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()); };
+  const iso = (t) => new Date(t).toISOString().slice(0, 10);
+
+  // ---------- the sums ----------
+  // Resident income tax 2026-27, plus the 2% Medicare levy.
+  const tax = (inc) => {
+    const i = Math.max(0, inc);
+    let t = 0;
+    [[18200, 45000, .15], [45000, 135000, .30], [135000, 190000, .37], [190000, Infinity, .45]].forEach(([a, b, r]) => { if (i > a) t += (Math.min(i, b) - a) * r; });
+    return t + (i > 28000 ? i * .02 : 0);
+  };
+  const duty = (p) => (p <= 130000 ? p * .024 : p <= 960000 ? 2870 + (p - 130000) * .06 : p <= 2e6 ? p * .055 : 110000 + (p - 2e6) * .065);
+  // One year of owning it. living: the owner lives there, so the "rent" is what they'd pay elsewhere, with no tax effect.
+  const yearOf = (n) => {
+    const rent = n.rent * (n.living ? 52 : 50), interest = n.loan * n.rate / 100;
+    const cash = rent - interest - n.costs;
+    const taxable = cash - n.dep;
+    const back = n.living ? 0 : (taxable < 0 && !n.gear ? 0 : tax(n.income) - tax(n.income + taxable));
+    return { rent, interest, costs: n.costs, before: cash, taxable, back, after: cash + back };
+  };
+  // Tax on a sale signed at time `at`. v27 is the value on 1 July 2027 (used only for later sales).
+  const saleTax = (n, price, at, v27) => {
+    const selling = price * n.sellPct / 100, base = n.price + n.buyCosts - n.written;
+    const gain = price - selling - base;
+    if (n.exempt) return { gain, taxable: 0, tax: 0, loss: 0 };
+    const longHeld = !n.bought || at - n.bought > YEAR;
+    if (at < NEW_RULES) {
+      const taxable = gain > 0 ? gain * (longHeld ? .5 : 1) : 0;
+      return { gain, taxable, tax: tax(n.income + taxable) - tax(n.income), loss: Math.max(0, -gain) };
+    }
+    let old = v27 - base, late = price - selling - v27 * (1 + n.infl / 100) ** ((at - NEW_RULES) / YEAR);
+    if (late < 0 && price - selling > v27) late = 0;             // inflation can't turn a gain into a loss
+    if (old < 0 && late > 0) { const u = Math.min(-old, late); old += u; late -= u; }
+    else if (late < 0 && old > 0) { const u = Math.min(-late, old); late += u; old -= u; }
+    const half = Math.max(0, old) * .5, newer = Math.max(0, late);
+    const t1 = tax(n.income + half) - tax(n.income);
+    const t2 = Math.max(newer * .3, tax(n.income + half + newer) - tax(n.income + half));
+    return { gain, taxable: half + newer, tax: t1 + t2, loss: Math.max(0, -(old + late)) };
+  };
+  // PATHS: price change in the first year, then each year after.
+  const PATHS = [['Falls further', -4, 1], ['Slow recovery', 2.5, 3], ['Strong recovery', 5.5, 5]];
+  const priceAt = (p0, g, t) => p0 * (1 + g[0] / 100) ** Math.min(t, 1) * (1 + g[1] / 100) ** Math.max(0, t - 1);
+  // Money in hand after selling in t years, compared with selling today and earning interest on what's left.
+  const waiting = (n, g, t, now) => {
+    const net = (x) => {
+      const p = priceAt(n.sale, g, x), at = now + x * YEAR;
+      const v27 = priceAt(n.sale, g, Math.max(0, (NEW_RULES - now) / YEAR));
+      return p * (1 - n.sellPct / 100) - n.loan - saleTax(n, p, at, v27).tax + yearOf(n).after * x;
+    };
+    const today = net(0);
+    return net(t) - (today > 0 ? today * (1 + n.cash / 100) ** t : today);
+  };
+  const breakEven = (n, t, now) => {
+    let lo = -30, hi = 60;
+    if (waiting(n, [hi, hi], t, now) < 0) return null;
+    for (let i = 0; i < 50; i++) { const m = (lo + hi) / 2; if (waiting(n, [m, m], t, now) < 0) lo = m; else hi = m; }
+    return hi;
+  };
+  mt.mine = { tax, duty, yearOf, saleTax, waiting, breakEven, NEW_RULES };
+
+  // ---------- saved rows ----------
+  const all = () => { const s = dash.data('my_properties'); return s.status === 'ok' ? s.data : []; };
+  const homes = () => all().filter((r) => r.address).sort((a, b) => (+a.order || 0) - (+b.order || 0));
+  const save = async (row) => { const { id, ...data } = row; await (await claude.use('db')).doc(`data/my/properties/${id}`).set(data); };
+  const latest = (h) => [...(h.values || [])].sort((a, b) => (a.d < b.d ? 1 : -1))[0];
+  const guide = (h) => {
+    const r = (mt.ok('reiv_suburbs') || []).find((x) => String(x.suburb).toLowerCase() === String(h.suburb).toLowerCase());
+    return r || {};
+  };
+  const lastOf = (id) => { const d = mt.ok(id) || []; return d[d.length - 1] || {}; };
+
+  // ---------- a line chart over any number (not dates) ----------
+  const lineX = (el, o) => {
+    el.replaceChildren();
+    const W = Math.max(260, el.clientWidth), H = 240;
+    const pts = o.series.flatMap((s) => s.pts);
+    const [a, b] = d3.extent(pts.map((d) => d.y).concat(o.refY != null ? [o.refY] : []));
+    const y = d3.scaleLinear().domain([a, b]).nice();
+    const m = { t: 14, r: 16, b: 40, l: mt.textWidth(el, y.ticks(5).map(o.yFmt)) + 10 };
+    const x = d3.scaleLinear().domain(d3.extent(pts, (d) => d.x)).range([m.l, W - m.r]);
+    y.range([H - m.b, m.t]);
+    const svg = d3.select(el).append('svg').attr('width', W).attr('height', H).attr('role', 'img').attr('aria-label', o.aria);
+    svg.append('g').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(5).tickFormat(o.yFmt).tickSize(-(W - m.l - m.r))).call((g) => g.select('.domain').remove());
+    svg.append('g').attr('transform', `translate(0,${H - m.b})`).call(d3.axisBottom(x).ticks(Math.min(o.xTicks || 6, Math.floor(W / 75))).tickFormat(o.xFmt).tickSizeOuter(0));
+    svg.append('g').attr('class', 'mt-axis').append('text').attr('x', (m.l + W - m.r) / 2).attr('y', H - 5).attr('text-anchor', 'middle').text(o.xLabel);
+    if (o.refY != null) svg.append('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', y(o.refY)).attr('y2', y(o.refY)).style('stroke', 'var(--color-fg-muted)').attr('stroke-width', 1.5);
+    if (o.refX != null) svg.append('line').attr('x1', x(o.refX)).attr('x2', x(o.refX)).attr('y1', m.t).attr('y2', H - m.b).style('stroke', 'var(--cds-chart-reference)').attr('stroke-dasharray', '4 3');
+    o.series.forEach((s) => svg.append('path').datum(s.pts).attr('d', d3.line().x((d) => x(d.x)).y((d) => y(d.y))).attr('fill', 'none').style('stroke', s.color).attr('stroke-width', 2));
+    const tip = d3.select(el).append('div').attr('class', 'mt-tip').style('display', 'none');
+    const focus = svg.append('line').attr('y1', m.t).attr('y2', H - m.b).style('stroke', 'var(--cds-chart-axis)').style('display', 'none');
+    const xs = o.series[0].pts.map((d) => d.x);
+    svg.append('rect').attr('x', m.l).attr('y', m.t).attr('width', W - m.l - m.r).attr('height', H - m.t - m.b).attr('fill', 'transparent')
+      .on('pointermove', (ev) => {
+        const i = d3.bisectCenter(xs, x.invert(d3.pointer(ev)[0]));
+        focus.style('display', null).attr('x1', x(xs[i])).attr('x2', x(xs[i]));
+        tip.selectAll('*').remove();
+        tip.append('div').text((o.tipX || o.xFmt)(xs[i]));
+        o.series.forEach((s) => { const r = tip.append('div'); r.append('span').attr('class', 'mt-key').style('background', s.color); r.append('span').text(`${s.name}: ${$$(s.pts[i].y)}`); });
+        tip.style('display', null).style('left', `${Math.max(0, Math.min(x(xs[i]) + 12, W - 250))}px`).style('top', `${m.t + 8}px`);
+      })
+      .on('pointerleave', () => { tip.style('display', 'none'); focus.style('display', 'none'); });
+  };
+  const legend = (series) => {
+    const ul = mk('ul', 'mt-legend');
+    series.forEach((s) => { const li = mk('li'); const k = mk('span', 'mt-key'); k.style.background = s.color; li.append(k, document.createTextNode(s.name)); ul.appendChild(li); });
+    return ul;
+  };
+  const kpi = (label, val, sub) => { const d = mk('div', 'mt-kpi'); d.append(mk('span', 'mt-kpi-label', label), mk('span', 'mt-kpi-val', val)); if (sub) d.appendChild(mk('span', 'mt-kpi-sub', sub)); return d; };
+  const field = (label, input) => { const l = mk('label', 'mt-wl-field'); l.append(mk('span', 'mt-seg-label', label), input); return l; };
+  const inp = (type, value, extra) => { const i = mk('input', 'mt-input'); i.type = type; if (type === 'number') { i.inputMode = 'decimal'; i.step = 'any'; } if (value != null) i.value = value; Object.assign(i, extra || {}); return i; };
+  const pick = (opts, value) => { const s = mk('select', 'mt-input'); opts.forEach(([v, t]) => { const o = mk('option', null, t); o.value = v; s.appendChild(o); }); s.value = value; return s; };
+
+  // ---------- value over time ----------
+  dash.draw('mine-value', {
+    mount: (el) => {
+      const chart = mk('div', 'mt-chart mt-chart-sm'), key = mk('div'), rows = mk('div'), form = mk('form', 'mt-wl-form'), msg = mk('p', 'mt-small');
+      const home = pick([], ''), date = inp('date', iso(midnight()), { required: true, max: iso(midnight()) }), val = inp('number', null, { required: true, min: 50000, max: 2e7, placeholder: 'e.g. 780000' }),
+        src = pick([['Agent appraisal', 'Agent appraisal'], ['Bank valuation', 'Bank valuation'], ['Online estimate', 'Online estimate'], ['My estimate', 'My estimate']], 'Agent appraisal');
+      const btn = mk('button', 'mt-btn mt-btn-primary', 'Log value'); btn.type = 'submit';
+      form.append(field('Home', home), field('Date', date), field('Value ($)', val), field('Where it came from', src), btn);
+      form.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        const h = homes().find((x) => x.id === home.value);
+        if (!h || !(+val.value > 0)) return;
+        btn.disabled = true;
+        try { await save({ ...h, values: [...(h.values || []), { d: date.value, v: Math.round(+val.value), s: src.value }].slice(-100) }); val.value = ''; msg.textContent = 'Saved.'; }
+        catch { msg.textContent = "That couldn't be saved. Try again."; }
+        btn.disabled = false;
+      });
+      el.append(key, chart, rows, form, msg);
+      return { chart, key, rows, home };
+    },
+    update: (el, u) => {
+      const hs = homes();
+      if (!hs.length) return;
+      if (u.home.options.length !== hs.length) { const was = u.home.value; u.home.replaceChildren(...hs.map((h) => { const o = mk('option', null, h.address); o.value = h.id; return o; })); if (was) u.home.value = was; }
+      const series = hs.map((h, i) => {
+        const pts = (h.values || []).map((v) => ({ x: mt.parseDay(v.d), y: +v.v, extra: v.s }));
+        if (h.price && h.bought) pts.push({ x: mt.parseDay(h.bought), y: +h.price, extra: 'price paid' });
+        return { name: h.address, color: dash.colors[i], dots: true, pts: pts.sort((a, b) => a.x - b.x) };
+      });
+      const n = d3.max(series, (s) => s.pts.length);
+      u.chart.hidden = n < 2; u.key.replaceChildren();
+      if (n >= 2) { u.key.appendChild(legend(series)); mt.chart(u.chart, { series, yFmt: $k, fmtTip: $$, height: 220, aria: 'Price paid and logged values of each home over time' }); }
+      else u.key.appendChild(mk('p', 'mt-note', 'The chart appears once a home has two points: its purchase date and price, plus one logged value. Add the purchase date in the calculator below.'));
+      const t = mk('table', 'mt-table'), hd = mk('tr'); ['Home', 'Price paid', 'Latest value', 'Difference'].forEach((x) => hd.appendChild(mk('th', null, x)));
+      const th = mk('thead'); th.appendChild(hd); const tb = mk('tbody');
+      hs.forEach((h) => {
+        const v = latest(h), tr = mk('tr'), name = mk('th', null, h.address); name.scope = 'row';
+        const vtd = mk('td', null, v ? $$(v.v) : 'None logged yet');
+        if (v) {
+          vtd.appendChild(mk('span', 'mt-small mt-block', `${v.s}, ${mt.fmtDay(mt.parseDay(v.d))}`));
+          const x = mk('button', 'mt-btn', 'Remove'); x.type = 'button'; x.setAttribute('aria-label', `Remove the latest value for ${h.address}`);
+          x.addEventListener('click', async () => {
+            if (x.dataset.armed !== '1') { x.dataset.armed = '1'; x.textContent = 'Click again to remove'; return; }
+            x.disabled = true; try { await save({ ...h, values: (h.values || []).filter((y) => y !== v) }); } catch { x.disabled = false; x.textContent = "Couldn't remove"; }
+          });
+          vtd.appendChild(x);
+        }
+        tr.append(name, mk('td', null, h.price ? $$(+h.price) : '\u2014'), vtd, mk('td', null, v && h.price ? `${$$(v.v - h.price)} (${mt.signed((v.v / h.price - 1) * 100)})` : '\u2014'));
+        tb.appendChild(tr);
+      });
+      t.append(th, tb); const w = mk('div', 'mt-table-wrap'); w.appendChild(t); u.rows.replaceChildren(w);
+      const list = mk('ul', 'mt-pd-list');
+      hs.forEach((h) => { const g = guide(h); if (g.house_median_3br || g.unit_median_3br) list.appendChild(mk('li', null, `${h.suburb}, 3 bedrooms: houses ${$$(mt.num(g.house_median_3br))}, townhouses and units ${$$(mt.num(g.unit_median_3br))}.`)); });
+      if (list.children.length) u.rows.append(mk('p', 'mt-small', 'What the suburb is selling for (REIV typical prices). A guide only, not a valuation of your home:'), list);
+    },
+  });
+
+  // ---------- is it a good time? ----------
+  dash.draw('mine-when', (el) => {
+    const w = lastOf('melb_weekly'), pr = (mt.ok('cash_rate') || []).filter((r) => mt.parseDay(r.date) <= new Date()).pop() || {};
+    const loans = mt.ok('vic_lending') || [], l1 = loans[loans.length - 1], l0 = loans[loans.length - 2];
+    const rows = [];                                     // [good for sellers?, title, detail]
+    const h12 = mt.num(w.hvi_12m_pct), hm = mt.num(w.hvi_month_pct), cr = mt.num(w.clearance_pct);
+    if (h12 != null && hm != null) rows.push([hm > 0, hm > 0 ? 'Prices are rising' : 'Prices are falling', `Melbourne values moved ${mt.signed(hm)} over the past month and ${mt.signed(h12)} over the past year.`]);
+    if (cr != null) rows.push([cr >= 60, cr >= 60 ? 'Auctions favour sellers' : 'Auctions favour buyers', `${mt.pct(cr)} of auctions sold in the latest week. Above about 60% usually favours sellers.`]);
+    if (l1 && l0) { const up = +l1.investor_loans >= +l0.investor_loans; rows.push([up, up ? 'Investors are borrowing more' : 'Investors are pulling back', `Investors took ${mt.pct(l1.investor_share_pct)} of new Victorian home loans last quarter, against ${mt.pct(l0.investor_share_pct)} the quarter before.`]); }
+    const cash = mt.num(pr.cash_rate_pct);
+    const fc = (mt.ok('predictions') || []).filter((r) => r.metric === 'cash_rate' && r.kind === 'Forecast' && mt.parseDay(r.target_date) > new Date()).map((r) => +r.low).filter((x) => x);
+    if (cash != null && fc.length) { const lo = d3.min(fc), hi = d3.max(fc), cut = hi < cash; rows.push([null, cut ? 'Waiting may bring cheaper loans' : 'Rates may not fall soon', `The cash rate is ${cash.toFixed(2)}%. The bank forecasts we track put it at ${lo === hi ? `${lo.toFixed(2)}%` : `${lo.toFixed(2)}% to ${hi.toFixed(2)}%`} by the end of their forecast, which would let buyers borrow ${cut ? 'more' : 'about the same or less'}.`]); }
+    homes().forEach((h) => { const g = guide(h), d = mt.num(g.days_on_market), md = mt.num(g.metro_days_on_market); if (d != null && md != null) rows.push([d <= md, `${h.suburb}: about ${Math.round(d)} days to sell`, `Melbourne overall takes about ${Math.round(md)} days. Rent is about ${mt.pct(mt.num(g.house_yield_pct))} of a typical house price here.`]); });
+    if (!rows.length) return;
+    el.replaceChildren();
+    const judged = rows.filter((r) => r[0] != null), good = judged.filter((r) => r[0]).length;
+    el.appendChild(mk('p', 'mt-lead-in', `${good} of ${judged.length} current signs favour sellers. ${good * 2 < judged.length ? 'It\u2019s a weak time to get a strong price. Waiting only helps if the price recovers by more than it costs you to hold on: see "Sell now, or wait?" in the calculator.' : 'Conditions are reasonable for selling.'}`));
+    const ul = mk('ul', 'mt-pd-checks');
+    rows.forEach(([ok, t, d]) => { const li = mk('li', `mt-pd-check ${ok == null ? 'is-info' : ok ? 'is-ok' : 'is-warn'}`); const ic = mk('span', 'mt-pd-check-ico', ok == null ? 'i' : ok ? '\u2713' : '!'); ic.setAttribute('aria-hidden', 'true'); const b = mk('div'); b.append(mk('b', null, t), mk('span', 'mt-small mt-block', d)); li.append(ic, b); ul.appendChild(li); });
+    el.appendChild(ul);
+  });
+
+  // ---------- calculator ----------
+  const FIELDS = [
+    ['The home', [['price', 'Price paid ($)'], ['bought', 'Purchase date'], ['buyCosts', 'Stamp duty and buying costs ($)'], ['written', 'Building write-offs claimed so far ($)']]],
+    ['Each year', [['loan', 'Loan owing ($)'], ['rate', 'Loan interest rate (%)'], ['rent', 'Rent a week ($)'], ['costs', 'Rates, insurance, agent, repairs, land tax ($)'], ['dep', 'Building write-offs each year ($)'], ['income', 'Your taxable income ($)']]],
+    ['The sale', [['sale', 'Sale price ($)'], ['sellPct', 'Agent and selling costs (%)'], ['v27', 'Value on 1 July 2027 ($)'], ['cash', 'Interest you\u2019d earn on the money (%)'], ['infl', 'Inflation (%)']]],
+  ];
+  const SHARED = ['income', 'cash', 'infl'];
+  const edits = {};                       // home id -> what's been typed but not saved
+  let chosen = null;
+  const settings = () => all().find((r) => r.id === 'settings') || { id: 'settings', role: 'settings' };
+  const numbers = (h) => {
+    const e = edits[h.id] || {}, sh = edits.settings || {}, st = settings();
+    const cash = mt.num(((mt.ok('cash_rate') || []).filter((r) => mt.parseDay(r.date) <= new Date()).pop() || {}).cash_rate_pct);
+    const price = +(e.price ?? h.price ?? 0) || 0, g = guide(h), v = latest(h);
+    const ex = { price: 0, bought: '', buyCosts: Math.round(duty(price) + 2500), written: 0, loan: Math.round(price * .8), rate: +((cash ?? 4.35) + 2).toFixed(2), rent: mt.num(g.house_rent) || 550, costs: Math.round(price * .01),
+      dep: 0, sale: v ? v.v : price, sellPct: 2.5, income: 120000, cash: 4, infl: 2.5 };
+    ex.v27 = +(e.sale ?? h.sale ?? ex.sale) || 0;
+    const n = {}, guessed = new Set();
+    Object.keys(ex).forEach((k) => { const x = SHARED.includes(k) ? sh[k] ?? st[k] : e[k] ?? h[k]; const has = x != null && x !== ''; n[k] = has ? (k === 'bought' ? x : +x || 0) : ex[k]; if (!has) guessed.add(k); });
+    const mode = e.mode ?? h.mode ?? (h.role === 'home' ? 'live' : 'rent');
+    return { ...n, boughtText: n.bought, bought: n.bought ? +mt.parseDay(n.bought) : null, living: mode === 'live', mode, gear: (e.gear ?? h.gear ?? 'yes') === 'yes', exempt: h.role === 'home', guessed };
+  };
+
+  dash.draw('mine-calc', {
+    mount: (el) => {
+      const tabs = mk('div', 'mt-seg'); tabs.setAttribute('role', 'group'); tabs.setAttribute('aria-label', 'Home');
+      const banner = mk('p', 'mt-note'), form = mk('form', 'mt-mine-form'), out = mk('div', 'mt-mine-out');
+      const u = { tabs, banner, form, out, inputs: {}, built: null };
+      form.addEventListener('submit', (ev) => ev.preventDefault());
+      form.addEventListener('input', (ev) => {
+        const k = ev.target.dataset.k; if (!k) return;
+        const at = SHARED.includes(k) ? 'settings' : chosen;
+        (edits[at] = edits[at] || {})[k] = ev.target.value;
+        u.msg.textContent = ''; refresh(u, k);
+      });
+      el.append(tabs, banner, form, out);
+      return u;
+    },
+    update: (el, u) => { if (homes().length) refresh(u); },
+  });
+
+  const build = (u, h) => {
+    u.form.replaceChildren(); u.inputs = {};
+    const sel = (k, label, opts) => { const s = pick(opts, ''); s.dataset.k = k; u.inputs[k] = s; return field(label, s); };
+    FIELDS.forEach(([title, fs]) => {
+      const set = mk('fieldset', 'mt-mine-set'); set.appendChild(mk('legend', null, title));
+      const grid = mk('div', 'mt-mine-fields');
+      if (title === 'Each year') {
+        if (h.role === 'home') grid.appendChild(sel('mode', 'How it\u2019s used', [['live', 'You live in it'], ['rent', 'Rented out']]));
+        grid.appendChild(sel('gear', 'Rental losses cut tax on wages?', [['yes', 'Yes (owned before 12 May 2026)'], ['no', 'No']]));
+      }
+      fs.forEach(([k, label]) => { const i = inp(k === 'bought' ? 'date' : 'number'); if (k !== 'bought') i.min = 0; i.dataset.k = k; u.inputs[k] = i; grid.appendChild(field(label, i)); });
+      set.appendChild(grid); u.form.appendChild(set);
+    });
+    const bar = mk('div', 'mt-mine-save'), b = mk('button', 'mt-btn mt-btn-primary', 'Save these numbers'); b.type = 'button';
+    u.msg = mk('span', 'mt-small'); u.msg.setAttribute('role', 'status');
+    b.addEventListener('click', async () => {
+      const cur = homes().find((x) => x.id === chosen); if (!cur) return;
+      const clean = (o) => Object.fromEntries(Object.entries(o || {}).map(([k, v]) => [k, ['bought', 'mode', 'gear'].includes(k) ? v : v === '' ? '' : +v || 0]));
+      b.disabled = true;
+      try {
+        if (edits[chosen]) await save({ ...cur, ...clean(edits[chosen]) });
+        if (edits.settings) await save({ ...settings(), ...clean(edits.settings) });
+        delete edits[cur.id]; delete edits.settings; u.msg.textContent = 'Saved.';
+      } catch { u.msg.textContent = "That couldn't be saved. Try again."; }
+      b.disabled = false;
+    });
+    bar.append(b, u.msg); u.form.appendChild(bar);
+    u.built = h.id;
+  };
+
+  const refresh = (u, typing) => {
+    const hs = homes(); if (!hs.length) return;
+    if (!hs.some((h) => h.id === chosen)) chosen = (hs.find((h) => h.role === 'investment') || hs[0]).id;
+    const h = hs.find((x) => x.id === chosen);
+    u.tabs.replaceChildren(...hs.map((x) => { const b = mk('button', 'mt-btn', x.address); b.type = 'button'; b.setAttribute('aria-pressed', String(x.id === chosen)); b.addEventListener('click', () => { chosen = x.id; refresh(u); }); return b; }));
+    if (u.built !== h.id) build(u, h);
+    const n = numbers(h);
+    Object.entries(u.inputs).forEach(([k, i]) => {
+      const guess = n.guessed.has(k); i.classList.toggle('mt-guess', guess);
+      if (k === typing || i === document.activeElement) return;
+      i.value = k === 'bought' ? n.boughtText : k === 'gear' ? (n.gear ? 'yes' : 'no') : n[k];
+    });
+    u.inputs.rent.previousSibling.textContent = n.living ? 'Rent you\u2019d pay elsewhere a week ($)' : 'Rent a week ($)';
+    u.inputs.gear.parentElement.hidden = n.living; u.inputs.dep.parentElement.hidden = n.living;
+    const missing = ['loan', 'rate', 'rent', 'costs', 'income'].filter((k) => n.guessed.has(k)).length;
+    u.banner.textContent = missing ? 'Numbers in italics are our placeholders, not yours. Replace the loan, rate, rent, costs and income first: they change the answer most.' : 'These results use your own numbers.';
+    results(u.out, h, n);
+  };
+
+  const block = (title, note) => { const s = mk('div', 'mt-mine-block'); s.appendChild(mk('h3', null, title)); if (note) s.appendChild(mk('p', 'mt-note', note)); return s; };
+  const results = (out, h, n) => {
+    const c = dash.colors, now = midnight();
+    out.replaceChildren();
+    if (!(n.price > 0 && n.sale > 0)) { out.appendChild(mk('p', 'mt-note', 'Enter the price paid and a sale price to see the results.')); return; }
+
+    // 1. the sale
+    const s = saleTax(n, n.sale, now, n.v27), selling = n.sale * n.sellPct / 100;
+    const later = saleTax(n, n.sale, NEW_RULES + DAY, n.v27);
+    const b1 = block(`If it sold for ${$$(n.sale)}`);
+    const k1 = mk('div', 'mt-kpis mt-mine-kpis');
+    k1.append(kpi('Left after the loan, costs and tax', $$(n.sale - selling - n.loan - s.tax), 'Before any mortgage exit fees'),
+      kpi(s.gain >= 0 ? 'Gain after all costs' : 'Loss after all costs', $$(s.gain), 'Includes stamp duty and selling costs'),
+      kpi('Tax if you sign before 1 July 2027', $$(s.tax), n.exempt ? 'Assumes your own home is fully exempt' : s.loss ? 'None: it\u2019s a loss' : ''),
+      kpi('Tax if you sign after that', $$(later.tax), n.exempt ? '' : 'Uses the 1 July 2027 value above'));
+    b1.appendChild(k1);
+    if (s.loss > 0) b1.appendChild(mk('p', 'mt-eg', `The capital loss of about ${$$(s.loss)} carries forward. Against shares held under a year it could save about ${$$(s.loss * (tax(n.income + 1000) - tax(n.income)) / 1000)} in tax at your current rate, and about half that against shares held longer.`));
+    else if (n.exempt && s.gain < 0) b1.appendChild(mk('p', 'mt-eg', 'A loss on your own home can\u2019t be used against other gains, because the home is outside capital gains tax.'));
+    const xs = d3.range(0, 41).map((i) => n.sale * (.8 + i * .01));
+    const p1 = mk('div', 'mt-chart'); b1.append(mk('p', 'mt-small', 'Result after buying costs, selling costs and tax, at different sale prices. Above the zero line you come out ahead; the dashed line is your price.'), p1); out.appendChild(b1);
+    lineX(p1, { series: [{ name: 'Result', color: c[0], pts: xs.map((x) => { const r = saleTax(n, x, now, n.v27); return { x, y: r.gain - n.written - r.tax }; }) }], xFmt: $k, tipX: (v) => `Sold for ${$$(v)}`, yFmt: $k, refY: 0, refX: n.sale, xLabel: 'Sale price', aria: 'Result after costs and tax by sale price' });
+
+    // 2. negative gearing
+    const y = yearOf(n);
+    const b2 = block(n.living ? 'What living there costs each year' : y.taxable < 0 ? 'Negative gearing: what a year costs you' : 'What a year of renting it out earns you');
+    const k2 = mk('div', 'mt-kpis mt-mine-kpis');
+    if (n.living) k2.append(kpi('Interest and running costs', $$(y.interest + y.costs)), kpi('Rent you avoid paying', $$(y.rent)), kpi('Difference', $$(y.after), 'Negative means owning costs more'));
+    else k2.append(kpi(y.taxable < 0 ? 'Rental loss for tax' : 'Rental profit for tax', $$(Math.abs(y.taxable)), 'Rent for 50 weeks, minus interest, costs and write-offs'),
+      kpi(y.back >= 0 ? 'Tax it saves you' : 'Extra tax you pay', $$(Math.abs(y.back))), kpi(y.after < 0 ? 'Still out of your pocket' : 'Left in your pocket', $$(Math.abs(y.after)), `About ${$$(Math.abs(y.after) / 52)} a week`));
+    b2.appendChild(k2);
+    if (!n.living && y.interest + y.costs > 0) {
+      const total = y.interest + y.costs, rent = Math.min(y.rent, total), back = Math.max(0, Math.min(y.back, total - rent)), you = Math.max(0, total - rent - back);
+      const parts = [['Rent pays', rent, c[0]], ['Tax saving pays', back, c[1]], ['You pay', you, c[2]]].filter((p) => p[1] > 0);
+      const bar = mk('div', 'mt-mine-bar'); bar.setAttribute('role', 'img'); bar.setAttribute('aria-label', parts.map((p) => `${p[0]} ${$$(p[1])}`).join(', '));
+      parts.forEach((p) => { const i = mk('span'); i.style.flexGrow = p[1]; i.style.background = p[2]; i.title = `${p[0]} ${$$(p[1])}`; bar.appendChild(i); });
+      b2.append(mk('p', 'mt-small', `Who covers the ${$$(total)} of yearly interest and costs:`), bar, legend(parts.map((p) => ({ name: `${p[0]} ${$$(p[1])}`, color: p[2] }))));
+      if (y.taxable < 0) {
+        const need = -y.after / n.sale * 100;
+        b2.appendChild(mk('p', 'mt-eg', y.after < 0 ? `At a value of ${$$(n.sale)}, the home has to grow about ${need.toFixed(1)}% a year just to cover what you pay in, before any tax on the sale.` : 'The tax saving covers the whole shortfall, so holding it costs you nothing in cash.'));
+      }
+    }
+    if (n.exempt && !n.living) b2.appendChild(mk('p', 'mt-small', 'Whether a home you lived in on 12 May 2026 and rent out later keeps negative gearing isn\u2019t clearly settled in what we could find. Switch "Rental losses cut tax on wages?" to No to see it without.'));
+    out.appendChild(b2);
+
+    // 3. sell now or wait
+    const b3 = block('Sell now, or wait?', 'How much better or worse off you\u2019d be than selling today, counting yearly costs, tax savings, sale tax and interest you could have earned on the money.');
+    const ts = d3.range(0, 21).map((i) => i / 4);
+    const sers = PATHS.map((p, i) => ({ name: p[0], color: c[i], pts: ts.map((t) => ({ x: t, y: waiting(n, [p[1], p[2]], t, now) })) }));
+    const p3 = mk('div', 'mt-chart');
+    const be = breakEven(n, 3, now);
+    b3.append(mk('p', 'mt-lead-in', be == null ? 'Even very strong growth wouldn\u2019t make a 3-year wait pay off on these numbers.' : `Waiting 3 years pays off only if the price ${be >= 0 ? 'grows more than' : 'falls less than'} about ${Math.abs(be).toFixed(1)}% a year.`), legend(sers), p3);
+    out.appendChild(b3);
+    lineX(p3, { series: sers, xFmt: (v) => `${v}`, xTicks: 5, tipX: (v) => (v ? `Sell in ${v} years` : 'Sell today'), yFmt: $k, refY: 0, xLabel: 'Years from now', aria: 'Better or worse off than selling today, by years waited, for three price paths' });
+    b3.appendChild(mk('p', 'mt-small', 'Falls further: down 4% in the next year (roughly the rest of CommBank\u2019s forecast 13% fall), then up 1% a year. Slow recovery: up 2.5% (Domain\u2019s 2027 forecast), then 3%. Strong recovery: up 5.5% (the top of Domain\u2019s range), then 5%. The later years are our assumptions.'));
+
+    // 4. the next investor
+    const lend = (p, gear) => yearOf({ ...n, living: false, gear, loan: p * .8, dep: 0, income: 120000 }).after;
+    const b4 = block('What the next investor would face', 'Yearly cost to an investor who earns $120,000 and borrows 80% of your price, using the rent, costs and interest rate above.');
+    const s4 = [{ name: 'With rental losses cutting their tax (old rule)', color: c[0], pts: xs.map((x) => ({ x, y: lend(x, true) })) }, { name: 'Without it (an existing home from July 2027)', color: c[1], pts: xs.map((x) => ({ x, y: lend(x, false) })) }];
+    const diff = lend(n.sale, true) - lend(n.sale, false);
+    const p4 = mk('div', 'mt-chart');
+    b4.append(mk('p', 'mt-lead-in', diff > 1 ? `At ${$$(n.sale)}, losing negative gearing costs the next investor about ${$$(diff)} a year. That\u2019s why owner-occupiers are likely to be the stronger bidders.` : 'At this price the rent covers the costs, so the rule change makes little difference to an investor.'), legend(s4), p4);
+    out.appendChild(b4);
+    lineX(p4, { series: s4, xFmt: $k, tipX: (v) => `Bought for ${$$(v)}`, yFmt: $k, refY: 0, refX: n.sale, xLabel: 'Price they pay', aria: 'An investor buyer\u2019s yearly cost by purchase price, with and without negative gearing' });
+
+    const how = mk('details', 'mt-qa'), sm = mk('summary'); sm.appendChild(mk('b', null, 'How this is worked out')); how.appendChild(sm);
+    const ul = mk('ul');
+    ['Tax uses the 2026\u201327 resident rates plus the 2% Medicare levy, with one owner on the title. If two of you own it, split the loss and gain between you.',
+      'The loan is treated as interest-only. Principal repayments aren\u2019t counted as a cost because they reduce what you owe.',
+      'Buying costs start as an estimate: standard Victorian stamp duty plus $2,500.',
+      'For sales after 1 July 2027, growth before that date gets the 50% discount. Growth after it is reduced by inflation and taxed at 30% or your own rate, whichever is higher. The way losses and gains offset each other is simplified.',
+      'Rents, costs, rates and the loan are held steady, so results further out are rougher.'].forEach((t) => ul.appendChild(mk('li', null, t)));
+    how.appendChild(ul); out.append(how, mk('p', 'mt-small', 'An estimate to help you plan, not tax or financial advice. Have an accountant check it before you act.'));
+  };
+})();
 
 // Section 32 reviews: upload a PDF; the listener on the owner's PC has Claude review it; the report shows here.
 (() => {
@@ -4049,14 +4479,24 @@ dash.draw('mine-homes', (el) => {
   // Questions go to the listener on the owner's PC, which answers with Claude Code (their Claude plan, no API key).
   const SUGGEST = ['What should I ask the agent first?', 'Explain the easements in plain English.',
     'Is anything here a deal-breaker?', 'What will the outgoings cost me each year?'];
-  let dlg = null, cur = null;     // the window, and what it shows: {id, chat, timer, sent}
+  let dlg = null, cur = null;     // the window, and what it shows: {id, panel, pdfUrl}
   const md = (text) => {          // a little Markdown (paragraphs, lists, **bold**), built safely as elements
     const box = document.createDocumentFragment();
     const inline = (el, t) => String(t).split(/(\*\*[^*]+\*\*)/g).forEach((part) => {
       if (/^\*\*[^*]+\*\*$/.test(part)) el.appendChild(mk('b', null, part.slice(2, -2))); else if (part) el.appendChild(document.createTextNode(part));
     });
     let list = null;
+    let table = null;
     String(text).replace(/\r/g, '').split('\n').forEach((line) => {
+      if (/^\s*\|.*\|\s*$/.test(line)) {                       // a table row
+        list = null;
+        const cells = line.trim().slice(1, -1).split('|').map((x) => x.trim());
+        if (cells.every((x) => /^:?-+:?$/.test(x))) return;
+        if (!table) { table = mk('table', 'mt-table'); box.appendChild(table); }
+        const tr = mk('tr'); cells.forEach((x) => { const td = mk('td'); inline(td, x); tr.appendChild(td); }); table.appendChild(tr);
+        return;
+      }
+      table = null;
       const m = /^\s*(?:[-*\u2022]|(\d+)[.)])\s+(.*)$/.exec(line);
       if (m) {
         const tag = m[1] ? 'ol' : 'ul';
@@ -4071,7 +4511,7 @@ dash.draw('mine-homes', (el) => {
   const buildWindow = () => {
     dlg = mk('dialog', 'mt-s32-dlg');
     dlg.setAttribute('aria-label', 'Section 32 review');
-    dlg.addEventListener('close', () => { document.documentElement.classList.remove('mt-locked'); if (cur) { clearTimeout(cur.timer); if (cur.pdfUrl) URL.revokeObjectURL(cur.pdfUrl); } cur = null; });
+    dlg.addEventListener('close', () => { document.documentElement.classList.remove('mt-locked'); if (cur) { cur.panel.stop(); if (cur.pdfUrl) URL.revokeObjectURL(cur.pdfUrl); } cur = null; });
     dlg.addEventListener('click', (ev) => { if (ev.target === dlg) dlg.close(); });   // a click on the dimmed backdrop
     (document.querySelector('.mt') || document.body).appendChild(dlg);   // inside the page, so it gets its colours
   };
@@ -4083,8 +4523,8 @@ dash.draw('mine-homes', (el) => {
     if (!r) return;
     const homes = dash.data('watchlist').status === 'ok' ? dash.data('watchlist').data : [];
     const { rep, title, vico, main, tally } = summary(r, homes);
-    if (cur) { clearTimeout(cur.timer); if (cur.pdfUrl) URL.revokeObjectURL(cur.pdfUrl); }
-    cur = { id, chat: null, timer: null, seen: new Set(), sent: false };
+    if (cur) { cur.panel.stop(); if (cur.pdfUrl) URL.revokeObjectURL(cur.pdfUrl); }
+    cur = { id, panel: null };
     dlg.replaceChildren();
     dlg.setAttribute('aria-label', `Section 32 review: ${title}`);
     const head = mk('div', `mt-s32-dlg-head v-${rep.overall || 'none'}`);
@@ -4143,12 +4583,16 @@ dash.draw('mine-homes', (el) => {
     foot.appendChild(del); body.appendChild(foot);
     repPane.appendChild(body);
     left.append(view, repPane, pdfPane);
-    area.append(left, chatPanel());
+    cur.panel = makeChat({ id, title: 'Ask Claude about this Section 32',
+      sub: 'Answered by Claude on the PC that runs the listener. It checks the PDF and official sources, so allow a minute or two.',
+      placeholder: 'Ask about this property\u2019s Section 32\u2026', note: 'General information to help you ask the right questions, not legal advice.',
+      empty: 'Ask anything about this property\u2019s Section 32. For example:', suggest: SUGGEST, shown: () => dlg.open });
+    area.append(left, cur.panel);
     dlg.append(head, tabs, area);
     if (!dlg.open) dlg.showModal();
     document.documentElement.classList.add('mt-locked');
     repPane.scrollTop = 0;
-    pollChat(0);
+    cur.panel.poll();
   };
 
   // the PDF itself, fetched in pieces the first time it's shown
@@ -4189,17 +4633,22 @@ dash.draw('mine-homes', (el) => {
     }
   };
 
+  // One conversation with Claude. o: {id, title, sub, placeholder, note, empty, suggest, shown()}. Returns its box;
+  // box.stop() ends the polling.
+  const makeChat = (o) => {
+  const cur = { id: o.id, chat: null, timer: null, seen: new Set(), sent: false };
+  let panel = null, over = false;
   const chatPanel = () => {
-    const box = mk('section', 'mt-s32-chat'); box.setAttribute('aria-label', 'Ask Claude about this Section 32');
+    const box = mk('section', 'mt-s32-chat'); box.setAttribute('aria-label', o.title);
     const h = mk('div', 'mt-s32-chat-h');
-    h.append(mk('b', null, 'Ask Claude about this Section 32'), mk('span', null, 'Answered by Claude on the PC that runs the listener. It checks the PDF and official sources, so allow a minute or two.'));
+    h.append(mk('b', null, o.title), mk('span', null, o.sub));
     const msgs = mk('div', 'mt-s32-msgs'); msgs.setAttribute('aria-live', 'polite');
     msgs.appendChild(mk('p', 'mt-s32-empty', 'Loading the conversation\u2026'));
     const form = mk('form', 'mt-s32-compose');
-    const ta = mk('textarea', 'mt-input'); ta.rows = 2; ta.maxLength = 1500; ta.placeholder = 'Ask about this property\u2019s Section 32\u2026';
+    const ta = mk('textarea', 'mt-input'); ta.rows = 2; ta.maxLength = 1500; ta.placeholder = o.placeholder;
     ta.setAttribute('aria-label', 'Your question');
     const send = mk('button', 'mt-btn mt-btn-primary', 'Ask'); send.type = 'submit';
-    const note = mk('p', 'mt-small', 'General information to help you ask the right questions, not legal advice.');
+    const note = mk('p', 'mt-small', o.note);
     form.append(ta, send, note);
     ta.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); form.requestSubmit(); } });
     ta.addEventListener('input', () => { ta.style.height = 'auto'; ta.style.height = `${Math.min(140, ta.scrollHeight)}px`; });
@@ -4211,26 +4660,26 @@ dash.draw('mine-homes', (el) => {
 
   const askNow = async (text) => {
     text = String(text || '').trim();
-    const panel = dlg && dlg.querySelector('.mt-s32-chat');
-    if (!text || !cur || !panel) return;
+    if (!text || !panel) return;
     panel._send.disabled = true;
     const db = await claude.use('db');
     const res = await db.s32.ask(cur.id, text).catch((e) => ({ error: e.message }));
     if (res.error) { panel._note.textContent = res.error; panel._note.classList.add('mt-warn'); panel._send.disabled = false; return; }
-    panel._note.textContent = 'General information to help you ask the right questions, not legal advice.'; panel._note.classList.remove('mt-warn');
+    panel._note.textContent = o.note; panel._note.classList.remove('mt-warn');
     panel._ta.value = ''; panel._ta.style.height = '';
     cur.sent = true;
     pollChat(0);
   };
 
   const pollChat = (wait) => {
-    if (!cur) return;
+    if (over) return;
     clearTimeout(cur.timer);
     const id = cur.id;
     cur.timer = setTimeout(async () => {
-      if (!cur || cur.id !== id || !dlg.open) return;
+      if (over) return;
+      if (!o.shown()) { pollChat(3000); return; }
       try { cur.chat = await (await claude.use('db')).s32.chat(id); } catch {}
-      if (!cur || cur.id !== id) return;
+      if (over) return;
       drawChat();
       const busy = cur.chat && ['waiting', 'thinking'].includes((cur.chat.state || {}).state);
       pollChat(document.hidden ? 15000 : busy ? 2000 : 10000);
@@ -4238,17 +4687,16 @@ dash.draw('mine-homes', (el) => {
   };
 
   const drawChat = () => {
-    const panel = dlg && dlg.querySelector('.mt-s32-chat');
-    if (!panel || !cur || !cur.chat) return;
+    if (!panel || !cur.chat) return;
     const { messages = [], state = {} } = cur.chat;
     const msgs = panel._msgs;
     const atBottom = msgs.scrollHeight - msgs.scrollTop - msgs.clientHeight < 60;
     const first = !cur.drawn;
     msgs.replaceChildren();
     if (!messages.length) {
-      msgs.appendChild(mk('p', 'mt-s32-empty', 'Ask anything about this property\u2019s Section 32. For example:'));
+      msgs.appendChild(mk('p', 'mt-s32-empty', o.empty));
       const sg = mk('div', 'mt-s32-sugg');
-      SUGGEST.forEach((t) => { const b = mk('button', null, t); b.type = 'button'; b.addEventListener('click', () => askNow(t)); sg.appendChild(b); });
+      o.suggest.forEach((t) => { const b = mk('button', null, t); b.type = 'button'; b.addEventListener('click', () => askNow(t)); sg.appendChild(b); });
       msgs.appendChild(sg);
     }
     messages.forEach((m) => {
@@ -4296,6 +4744,39 @@ dash.draw('mine-homes', (el) => {
     if (first || atBottom || cur.sent) { msgs.scrollTop = msgs.scrollHeight; cur.sent = false; }
     cur.drawn = true;
   };
+  panel = chatPanel();
+  panel.stop = () => { over = true; clearTimeout(cur.timer); };
+  panel.poll = () => pollChat(0);
+  return panel;
+  };
+
+  // My properties: the same chat, about the homes you own
+  dash.draw('mine-chat', {
+    mount: (el) => {
+      const wrap = mk('div', 'mt-mine-chat');
+      const start = () => {
+        if (wrap._chat) wrap._chat.stop();
+        const c = makeChat({ id: 'mine', title: 'Your homes, selling and tax',
+          sub: 'Answered by Claude on the PC that runs the listener. It knows your saved numbers and the figures in this app, and checks official sources, so allow a minute or two.',
+          placeholder: 'Ask about your properties\u2026', note: 'General information, not financial or tax advice. Anyone with the passcode can read this chat.',
+          empty: 'Ask anything about your two homes. For example:',
+          suggest: ['Should I sell the investment property before or after July 2027?', 'What would I walk away with if I sold at today\u2019s prices?', 'How should I prepare the investment property for owner-occupier buyers?', 'What happens if I rent out my home?'],
+          shown: () => wrap.isConnected && !wrap.closest('[hidden]') });
+        wrap._chat = c; wrap.replaceChildren(c); c.poll();
+      };
+      const clear = mk('button', 'mt-s32-link', 'Clear this chat'); clear.type = 'button';
+      clear.addEventListener('click', async () => {
+        if (clear.dataset.armed !== '1') { clear.dataset.armed = '1'; clear.textContent = 'Click again to clear it for everyone'; return; }
+        clear.disabled = true;
+        const r = await fetch('/api/s32', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'clearchat', id: 'mine' }) }).catch(() => null);
+        clear.disabled = false; delete clear.dataset.armed; clear.textContent = r && r.ok ? 'Clear this chat' : "It couldn't be cleared. Try again";
+        if (r && r.ok) start();
+      });
+      el.append(wrap, clear); start();
+      window.addEventListener('mt-lang', start);
+    },
+  });
+
   // switching language with the window open: rebuild it in the new language, on the same tab
   window.addEventListener('mt-lang', () => {
     if (!dlg || !dlg.open || !cur) return;

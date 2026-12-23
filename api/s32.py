@@ -12,6 +12,7 @@ POST {action: 'retry', id}                                    queue it again (th
 POST {action: 'redo', id}                                     review a finished one again from scratch (its PDF is kept),
                                                               clearing its chat
 POST {action: 'delete', id}                                   remove the review, its chat and any stored pieces
+POST {action: 'clearchat', id: 'mine'}                         clear the My properties chat
 POST {action: 'ask', id, text}                                a question about a finished review; announced on
                                                               S32_ASK for the listener, which answers with Claude Code
 GET  ?pdf=ID&n=K                                              -> {data, parts}: piece K of a finished review's PDF
@@ -23,6 +24,9 @@ GET  ?chat=ID                                                 -> {messages, stat
 
 The chat is a list (s32:chat:<id>) that the app and the listener only ever add to, so neither overwrites the
 other; s32:chatstate:<id> is the listener's progress on the current question.
+
+The id 'mine' is the chat on the My properties page: it has no review row, only a chat, and only ask, clearchat
+and GET ?chat accept it.
 """
 import calendar, json, os, re, secrets, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -42,6 +46,7 @@ def _txt(v, n):
     return re.sub(r'[\x00-\x1f]+', ' ', str(v or '')).strip()[:n]
 
 
+MINE = 'mine'
 STALE = 180                           # seconds without word from the listener before a question can be asked again
 
 
@@ -68,7 +73,7 @@ class handler(Base):
                 return self.send(404, {'error': 'The PDF for this review is not stored.'})
             return self.send(200, {'data': data, 'parts': parts}, headers=[('Cache-Control', 'private, max-age=86400')])
         rid = self.q('chat')
-        if not re.fullmatch(r's[0-9a-f]{16}', rid):
+        if rid != MINE and not re.fullmatch(r's[0-9a-f]{16}', rid):
             return self.send(400, {'error': 'bad request'})
         msgs = []
         for x in db.cmd('LRANGE', f's32:chat:{rid}', 0, -1) or []:
@@ -92,10 +97,11 @@ class handler(Base):
             return self.send(400, {'error': 'bad request'})
         act, db = b.get('action'), store()
         rid = str(b.get('id') or '')
-        if act != 'start' and not re.fullmatch(r's[0-9a-f]{16}', rid):
+        mine = rid == MINE and act in ('ask', 'clearchat')
+        if act != 'start' and not mine and not re.fullmatch(r's[0-9a-f]{16}', rid):
             return self.send(400, {'error': 'bad request'})
-        row = None
-        if act != 'start':
+        row = {'status': 'done'} if mine else None
+        if act != 'start' and not mine:
             raw = db.cmd('HGET', 'rows:' + S32, rid)
             row = json.loads(raw) if raw else None
             if row is None:
@@ -165,6 +171,11 @@ class handler(Base):
             except Exception:
                 pass
             return self.send(200, {'asked': qid})
+
+        if act == 'clearchat' and mine:
+            for k in ('s32:chat:', 's32:chatstate:', 's32:chattr:'):
+                db.cmd('DEL', k + rid)
+            return self.send(200, {'cleared': rid})
 
         if act == 'redo':                # review it again from scratch, with a fresh chat
             if row.get('status') not in ('done', 'failed') or not row.get('pdf_parts'):
