@@ -22,7 +22,7 @@ LOCK_SECONDS = 15 * 60
 MAX_FAILS_GLOBAL = 30         # wrong passcodes from anywhere, per hour, before sign-in pauses
 
 # Collections the page may read and write, and the datasets that only the signed-in owner may read.
-COLLECTIONS = {'data/watch/properties', 'data/sales/rows', 'data/s32/reports'}
+COLLECTIONS = {'data/watch/properties', 'data/sales/rows', 'data/s32/reports', 'data/my/properties'}
 PRIVATE_DATASETS = {'watchlist', 'my_sales', 'property_details', 'property_research', 'propradar_suburbs', 'rea_suburb_stats'}
 DATASET_IDS = PRIVATE_DATASETS | {
     'attendance_signals', 'cash_rate', 'economy', 'events', 'housing_credit', 'melb_subregions',

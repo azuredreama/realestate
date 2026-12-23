@@ -234,6 +234,26 @@
 .mt-wl-field[hidden] { display: none; }
 .mt-wl-how { margin: 4px 0 10px; }
 .mt-proj-note { margin: 6px 0 0; }
+/* My properties */
+.mt-mine-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: var(--cds-gap-md); margin-top: 10px; }
+.mt-mine-grid .mt-pd-hero { align-content: start; }
+.mt-qa { border-top: 1px solid var(--color-border-line); padding: 12px 0; }
+.mt-qa summary { cursor: pointer; }
+.mt-qa summary b { font-weight: 600; }
+.mt-qa summary span { display: block; margin: 3px 0 0 18px; max-width: 72ch; }
+.mt-qa ul { margin: 10px 0 0; padding-left: 36px; max-width: 78ch; }
+.mt-qa li, .mt-asklist li { margin: 6px 0; }
+.mt-qa .mt-table-wrap { margin-top: 10px; }
+.mt-eg { margin: 12px 0 0 18px; padding: 12px 14px; max-width: 74ch; border-left: 3px solid var(--mt-a); background: var(--mt-a-soft); border-radius: 6px; }
+.mt-asklist { padding-left: 22px; max-width: 78ch; }
+.mt-qa summary span { font-weight: 400; }
+#page-mine th[scope="row"] { text-align: left; font-weight: 600; }
+#page-mine .mt-table th, #page-mine .mt-table td { white-space: normal; vertical-align: top; }
+@media (max-width: 600px) {
+  #page-mine .mt-table { min-width: 0; width: 100%; }
+  #page-mine .mt-table th, #page-mine .mt-table td { padding-left: 4px; padding-right: 6px; font-size: var(--cds-font-size-caption); overflow-wrap: anywhere; }
+  .mt-qa ul { padding-left: 22px; } .mt-qa summary span, .mt-eg { margin-left: 0; }
+}
 .mt-tr-group td { font-weight: 600; padding-top: 14px; color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); text-transform: uppercase; letter-spacing: .04em; }
 /* property breakdown: summary first, like a listing page */
 .mt-pd-hero { display: grid; gap: 14px; padding: 18px 20px; border: 1px solid var(--color-border-line); border-radius: var(--cds-radius-md, 12px); background: var(--color-panel); }
@@ -530,6 +550,7 @@
     <button type="button" role="tab" class="mt-pagebtn" id="pg-btn-suburbs" aria-controls="page-suburbs" aria-selected="false" tabindex="-1" data-mt-page="page-suburbs">My suburbs</button>
     <button type="button" role="tab" class="mt-pagebtn" id="pg-btn-watched" aria-controls="page-watched" aria-selected="false" tabindex="-1" data-mt-page="page-watched">Watched properties</button>
     <button type="button" role="tab" class="mt-pagebtn" id="pg-btn-s32" aria-controls="page-s32" aria-selected="false" tabindex="-1" data-mt-page="page-s32">Section 32</button>
+    <button type="button" role="tab" class="mt-pagebtn" id="pg-btn-mine" aria-controls="page-mine" aria-selected="false" tabindex="-1" data-mt-page="page-mine">My properties</button>
   </nav>
 
   <div class="mt-page" id="page-market" role="tabpanel" aria-labelledby="pg-btn-market">
@@ -1092,6 +1113,173 @@
         <div data-mt-s32-up="page"></div>
         <div data-draw="s32-all" data-source="s32_reports watchlist"></div>
         <p class="mt-small">These reviews help you spot what to ask about. They are not legal advice: have a conveyancer or property lawyer check the contract and Section 32 before you sign or bid.</p>
+      </section>
+    </div>
+  </div>
+
+  <div class="mt-page" id="page-mine" role="tabpanel" aria-labelledby="pg-btn-mine" hidden>
+    <div class="mt-group" id="g-mine">
+      <div class="mt-group-head">
+        <h2 class="mt-gh">My properties</h2>
+        <p class="mt-sub">The homes you own, and how the tax rules on losses, renting out and negative gearing apply to them.</p>
+      </div>
+
+      <section class="mt-card" id="mine-homes">
+        <h2>Your homes</h2>
+        <div class="mt-mine-grid" data-draw="mine-homes" data-source="my_properties"></div>
+      </section>
+
+      <section class="mt-card" id="mine-key">
+        <h2>Two different losses</h2>
+        <p class="mt-note">Most of the questions below turn on which kind of loss you have.</p>
+        <div class="mt-table-wrap">
+          <table class="mt-table">
+            <thead><tr><th></th><th>Rental loss (negative gearing)</th><th>Capital loss</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">When it happens</th><td>Each year the rent is less than the costs</td><td>Once, when you sell for less than the property cost you</td></tr>
+              <tr><th scope="row">Can reduce tax on your wage?</th><td>Yes, for homes owned before 7:30pm on 12 May 2026, and for eligible new builds</td><td>No, never</td></tr>
+              <tr><th scope="row">Can reduce tax on share profits?</th><td>Yes, indirectly: it lowers your total taxable income</td><td>Yes, directly</td></tr>
+              <tr><th scope="row">Does it expire?</th><td>No. Anything unused carries forward</td><td>No. Anything unused carries forward</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="mt-card" id="mine-selling">
+        <h2>Selling the investment property at a loss</h2>
+        <details class="mt-qa" open>
+          <summary><b>How does the loss work?</b><span>It's a capital loss. It can only reduce capital gains, not tax on your wage.</span></summary>
+          <ul>
+            <li>Your loss is roughly: what it cost you (price, stamp duty, legal fees, improvements, selling costs) minus what you sold it for.</li>
+            <li><strong>The tax loss is often smaller than it feels.</strong> Building write-offs (capital works deductions) you claimed, or could have claimed, come off the cost first.</li>
+            <li>Running costs you already claimed, such as loan interest and council rates, can't be counted again.</li>
+            <li>If you ever lived there, part of the loss may not count, because your own home is outside capital gains tax.</li>
+            <li>The sale counts in the financial year you <strong>sign the contract</strong>, not the year it settles.</li>
+          </ul>
+        </details>
+        <details class="mt-qa">
+          <summary><b>How long does the loss last?</b><span>It doesn't expire. It carries forward until you've used it.</span></summary>
+          <ul>
+            <li>Report it in your tax return for the year you sell, even if you have no gains that year, and keep the records.</li>
+            <li>You can't save it for later by choice: it must be used against the next capital gains you make.</li>
+            <li>It only works forwards. It can't refund tax on a gain from an earlier year.</li>
+          </ul>
+        </details>
+        <details class="mt-qa">
+          <summary><b>Can it reduce other tax?</b><span>Only tax on capital gains: shares, crypto, another investment property and similar.</span></summary>
+          <ul>
+            <li>It can't reduce tax on wages, rent, interest or dividends.</li>
+            <li>The property's yearly rental loss is separate, and can still reduce tax on your wage up to the day it's sold.</li>
+          </ul>
+        </details>
+        <details class="mt-qa">
+          <summary><b>How do you get the most from it?</b><span>It's worth most against gains that don't get the 50% discount.</span></summary>
+          <ul>
+            <li>Losses come off <strong>before</strong> the 50% discount. Against shares held under 12 months, $10,000 of loss removes $10,000 of taxable gain. Against shares held longer, it removes only $5,000.</li>
+            <li>You can choose to use it against the undiscounted gains first.</li>
+            <li>Sell the property in the same financial year as the gain, or an earlier one.</li>
+            <li><strong>From 1 July 2027</strong> the 50% discount is replaced by an inflation adjustment, with a minimum 30% tax, for growth after that date. Tax commentary says losses must then be used first on growth from before that date, where they are worth half as much. Ask your accountant whether timing matters for you.</li>
+            <li>Don't sell shares and buy the same ones back just to create a loss. The tax office calls that a wash sale and can cancel the loss.</li>
+          </ul>
+          <div class="mt-eg">
+            <strong>Example</strong> (made-up numbers): a $60,000 property loss and a $40,000 profit on shares in the same year. The share profit is wiped out, so there is no capital gains tax on it. The remaining $20,000 carries forward.
+          </div>
+        </details>
+        <details class="mt-qa">
+          <summary><b>Can you bring in overseas shares, sell them and use the loss?</b><span>Yes, the loss can cover them. You don't need to move them here first.</span></summary>
+          <ul>
+            <li>Australian tax residents are taxed on gains worldwide, so selling overseas counts the same as selling here.</li>
+            <li>Moving shares to an Australian broker in your own name isn't normally a sale, so it creates no gain by itself.</li>
+            <li>If you owned the shares <strong>before you became an Australian tax resident</strong>, their cost is usually their market value on the day you became one. Only growth since then is taxed, so your gain may be smaller than you expect.</li>
+            <li>Temporary residents generally don't pay Australian tax on overseas shares, so using the loss on them would do nothing.</li>
+            <li>Work out the purchase and the sale in Australian dollars, each at that day's exchange rate.</li>
+            <li>The other country may tax the sale too. If the loss wipes out your Australian tax, there may be nothing left to credit that foreign tax against.</li>
+          </ul>
+        </details>
+      </section>
+
+      <section class="mt-card" id="mine-gearing">
+        <h2>Negative gearing</h2>
+        <details class="mt-qa" open>
+          <summary><b>What changed, and when?</b><span>It's now limited to new builds, but homes owned before 12 May 2026 keep it.</span></summary>
+          <div class="mt-table-wrap">
+            <table class="mt-table">
+              <thead><tr><th>When you bought</th><th>Rental losses against your wage</th></tr></thead>
+              <tbody>
+                <tr><td>Before 7:30pm, 12 May 2026 (contract signed)</td><td>Yes, until you sell</td></tr>
+                <tr><td>Existing home, from then to 30 June 2027</td><td>Only until 30 June 2027</td></tr>
+                <tr><td>Existing home, from 1 July 2027</td><td>No</td></tr>
+                <tr><td>Eligible new build, any time</td><td>Yes</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <ul>
+            <li>Where the answer is no, the loss isn't gone. It carries forward and can be used against rent or gains from residential property.</li>
+            <li>The main law passed in June 2026. The new-build definition followed in December 2026. Some finer rules are still being consulted on until 8 January 2027.</li>
+            <li>Treasury expects house prices to grow about 2% less over a couple of years than they otherwise would, and rents to rise by less than $2 a week.</li>
+          </ul>
+        </details>
+        <details class="mt-qa">
+          <summary><b>Does a brand new townhouse qualify?</b><span>Usually yes, if you buy it new from the developer or it adds to the number of homes.</span></summary>
+          <ul>
+            <li><strong>Likely to qualify:</strong> bought off the plan or from the developer, within 24 months of its first occupancy certificate; or built by you on vacant land; or one of two or more homes replacing a single house.</li>
+            <li><strong>Doesn't qualify:</strong> bought from its first owner, even if it's nearly new; one house knocked down and replaced by one house; an existing home renovated or extended.</li>
+            <li>The first occupancy certificate must be dated after 7:30pm on 12 May 2026.</li>
+            <li>With a new build you can also choose between the 50% discount and the new inflation method when you sell.</li>
+            <li><strong>The catch:</strong> the next buyer can't negatively gear it, which may affect what investors will pay you for it later.</li>
+            <li>Ask the developer for the occupancy certificate date in writing before you sign.</li>
+          </ul>
+        </details>
+        <details class="mt-qa">
+          <summary><b>Can your own home become a rental and be negatively geared?</b><span>It appears so, because you owned it before 12 May 2026. Confirm this with an accountant.</span></summary>
+          <ul>
+            <li>What counts is when you bought it, not when you first rent it out. This assumes you signed the contract before 7:30pm on 12 May 2026. We found this confirmed by one tax guide rather than the tax office itself.</li>
+            <li><strong>You don't strictly need a loan, but without one there's rarely a loss.</strong> Interest is usually the biggest cost. If little is owing, the rent will probably exceed the costs and you'd pay tax on the difference.</li>
+            <li><strong>Borrowing more against it doesn't automatically help.</strong> Interest is deductible based on what the money was spent on. Borrow against this home to buy a new one to live in, and that interest isn't deductible.</li>
+            <li>The same goes for redraw: money taken out for private use isn't deductible. An offset account keeps the original loan intact, so it's the safer place for spare cash before you move.</li>
+            <li>You can rent it out for up to 6 years and still sell it free of capital gains tax, as long as you don't claim another home as your main residence for the same time.</li>
+            <li>You would normally start paying Victorian land tax on it once it's rented.</li>
+            <li>Get a valuation when it's first rented. It usually becomes the starting value for capital gains tax later.</li>
+          </ul>
+        </details>
+        <details class="mt-qa">
+          <summary><b>What's the best way to use negative gearing?</b><span>Treat it as softening a loss, not as a reason to buy.</span></summary>
+          <ul>
+            <li>You always lose more than you get back. At a 32% tax rate (including Medicare), a $10,000 rental loss saves $3,200 and still costs you $6,800. At 47% it saves $4,700.</li>
+            <li>It only pays off if the property grows by more than your after-tax losses.</li>
+            <li>Claim everything you're entitled to: interest, council rates, insurance, agent fees, repairs, land tax and building write-offs. A quantity surveyor's depreciation report helps most on newer homes.</li>
+            <li>Keep investment and private loans completely separate.</li>
+            <li>If you co-own, losses are split by the shares on the title, not by who earns more.</li>
+            <li>You can ask the tax office to lower the tax taken from each pay (a PAYG withholding variation) instead of waiting for a refund.</li>
+            <li>A home that already has negative gearing loses it for the next buyer, and you can't get it back on another existing home once you sell. Weigh that up before selling the investment property.</li>
+          </ul>
+        </details>
+      </section>
+
+      <section class="mt-card" id="mine-ask">
+        <h2>Take these to your accountant</h2>
+        <ol class="mt-asklist">
+          <li>What would my actual capital loss be, after building write-offs?</li>
+          <li>Did I ever live in the investment property, and does that shrink the loss?</li>
+          <li>When did I become an Australian tax resident, and what were my overseas shares worth that day?</li>
+          <li>Should I sell the property and the shares before or after 1 July 2027?</li>
+          <li>If I rent out my home, does it keep negative gearing, and how much of the loan is deductible?</li>
+          <li>Which home should I treat as my main residence for capital gains tax?</li>
+        </ol>
+        <p class="mt-small">General information, not tax or financial advice. Checked 23 December 2026. Rules can change, so have a registered tax agent confirm them for your situation before you sell, buy or borrow.</p>
+        <p class="mt-src">Sources:
+          <a href="https://budget.gov.au/content/factsheets/download/tax-explainers-negative-gearing-capital-gains-tax.pdf" target="_blank" rel="noopener noreferrer">Budget tax explainer</a> ·
+          <a href="https://www.ato.gov.au/about-ato/new-legislation/in-detail/individuals/tax-reform-boosting-home-ownership-reforming-negative-gearing-and-capital-gains-tax" target="_blank" rel="noopener noreferrer">ATO: tax reform</a> ·
+          <a href="https://www.ato.gov.au/individuals-and-families/investments-and-assets/capital-gains-tax/calculating-your-cgt/using-capital-losses-to-reduce-capital-gains" target="_blank" rel="noopener noreferrer">ATO: using capital losses</a> ·
+          <a href="https://www.ato.gov.au/individuals-and-families/investments-and-assets/capital-gains-tax/foreign-residents-and-capital-gains-tax/how-changing-residency-affects-cgt" target="_blank" rel="noopener noreferrer">ATO: changing residency</a> ·
+          <a href="https://www.ato.gov.au/individuals-and-families/investments-and-assets/capital-gains-tax/property-and-capital-gains-tax/your-main-residence-home/treating-former-home-as-main-residence" target="_blank" rel="noopener noreferrer">ATO: renting out a former home</a> ·
+          <a href="https://www.ato.gov.au/law/view/document?docid=TXR%2FTR20002%2FNAT%2FATO%2F00001" target="_blank" rel="noopener noreferrer">ATO: redraw and interest (TR 2000/2)</a> ·
+          <a href="https://www.ato.gov.au/media-centre/wash-sales-the-ato-is-cleaning-up-dirty-laundry" target="_blank" rel="noopener noreferrer">ATO: wash sales</a> ·
+          <a href="https://www.sro.vic.gov.au/land-tax/land-tax-frequently-asked-questions" target="_blank" rel="noopener noreferrer">Victorian land tax</a> ·
+          <a href="https://bpag.net.au/guides/negative-gearing-changes" target="_blank" rel="noopener noreferrer">BPAG: homes rented out later</a> ·
+          <a href="https://australiadevelops.com.au/new-build-negative-gearing-definition/" target="_blank" rel="noopener noreferrer">Australia Develops: new-build definition</a> ·
+          <a href="https://kalkine.com.au/news/financial/capital-losses-and-the-new-cgt-ordering-rules-from-july-2027" target="_blank" rel="noopener noreferrer">Kalkine: loss order from July 2027</a>
+        </p>
       </section>
     </div>
   </div>
@@ -3496,6 +3684,9 @@ document.querySelectorAll('.mt').forEach((el) => { el.style.setProperty('--mt-ac
       if (on && focus) b.focus();
     });
     document.querySelectorAll('.mt-page').forEach((pg) => { pg.hidden = pg.id !== id; });
+    // on a phone the page buttons scroll sideways: keep the chosen one in view
+    const chosen = document.querySelector(`[data-mt-page="${id}"]`), bar = chosen && chosen.parentElement;
+    if (bar && bar.scrollWidth > bar.clientWidth) bar.scrollLeft = chosen.offsetLeft - (bar.clientWidth - chosen.offsetWidth) / 2;
     dash.setLink(id);
     return true;
   };
@@ -3560,6 +3751,29 @@ document.querySelectorAll('.mt').forEach((el) => { el.style.setProperty('--mt-ac
 
 // Jump menu: open the About details when it's the target.
 document.querySelectorAll('a[href="#notes"], a[href="#words"]').forEach((a) => a.addEventListener('click', () => { const d = document.getElementById(a.getAttribute('href').slice(1)); if (d) d.open = true; }));
+
+// My properties: the homes you own. Their addresses are saved rows behind the passcode, never in this (public) file.
+dash.draw('mine-homes', (el) => {
+  const s = dash.data('my_properties');
+  if (s.status === 'loading') return;
+  el.replaceChildren();
+  const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  if (s.status !== 'ok' || !s.data.length) { el.appendChild(mk('p', 'mt-note', s.status === 'ok' ? 'No homes saved yet.' : "Your homes couldn't be loaded. Reload the page to try again.")); return; }
+  const ROLE = {
+    home: ['Your home', 'mt-badge-on', ['No capital gains tax when you sell, while it stays your main residence.', 'No Victorian land tax while you live there.', 'If you rent it out, the rent is taxed, the costs become deductible and land tax can start.']],
+    investment: ['Investment property', '', ['Yearly rental losses can reduce tax on your wage until you sell, if you bought it before 12 May 2026.', 'Selling for less than it cost you makes a capital loss, which carries forward with no expiry.', "Land tax applies when your taxable land totals $50,000 or more."]],
+  };
+  for (const r of [...s.data].sort((a, b) => (+a.order || 0) - (+b.order || 0))) {
+    const [label, cls, notes] = ROLE[r.role] || [r.role || 'Home', '', []];
+    const card = mk('div', 'mt-pd-hero');
+    const top = mk('div');
+    top.appendChild(mk('h3', null, r.address));
+    const sub = mk('div', 'mt-pd-sub'); sub.append(mk('span', `mt-badge ${cls}`, label), mk('span', 'mt-small', `${r.suburb} VIC ${r.postcode}`)); top.appendChild(sub);
+    const ul = mk('ul', 'mt-pd-list'); notes.forEach((t) => ul.appendChild(mk('li', null, t)));
+    card.append(top, ul, mt.sqmLinks(r.postcode, `Postcode ${r.postcode} on SQM Research: `));
+    el.appendChild(card);
+  }
+});
 
 // Section 32 reviews: upload a PDF; the listener on the owner's PC has Claude review it; the report shows here.
 (() => {

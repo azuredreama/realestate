@@ -97,6 +97,12 @@
   "private": true,
   "path": "data/s32/reports"
  },
+ "my_properties": {
+  "title": "My properties",
+  "kind": "store",
+  "private": true,
+  "path": "data/my/properties"
+ },
  "rea_suburb_stats": {
   "title": "Suburb figures from listing-site pages you saved",
   "kind": "file",
