@@ -185,19 +185,19 @@
 .mt-card { border-radius: calc(var(--cds-radius) * 1.5); box-shadow: 0 1px 2px color-mix(in srgb, var(--color-fg) 6%, transparent); }
 .mt-card > h2:first-child, .mt-card > .mt-crumbs + h2 { position: relative; padding-left: 12px; }
 .mt-card > h2:first-child::before, .mt-card > .mt-crumbs + h2::before { content: ""; position: absolute; left: 0; top: 0.2em; bottom: 0.2em; width: 4px; border-radius: 2px; background: var(--mt-a); }
-.mt-gn { background: var(--mt-a); color: var(--color-panel); border-color: var(--mt-a); font-weight: var(--cds-font-weight-medium); }
+.mt-gn { background: var(--mt-a); color: #fff; border-color: var(--mt-a); font-weight: var(--cds-font-weight-medium); }
 .mt-group-head { border-left: 4px solid var(--mt-a); padding-left: var(--cds-pad-md, 12px); }
 
 /* Page switcher: a clear segmented control */
 .mt-pages { gap: 8px; padding: 10px 0; box-shadow: 0 6px 12px -10px color-mix(in srgb, var(--color-fg) 35%, transparent); }
 .mt-pagebtn { font-weight: var(--cds-font-weight-medium); padding: 8px 20px; border: 2px solid var(--mt-a-line); color: var(--mt-a); background: var(--color-panel); transition: background .12s, color .12s, border-color .12s; }
 .mt-pagebtn:hover { background: var(--mt-a-soft); border-color: var(--mt-a); }
-.mt-pagebtn[aria-selected="true"] { background: var(--mt-a); color: var(--color-panel); border-color: var(--mt-a); box-shadow: 0 2px 6px color-mix(in srgb, var(--mt-a) 35%, transparent); }
+.mt-pagebtn[aria-selected="true"] { background: var(--mt-a); color: #fff; border-color: var(--mt-a); box-shadow: 0 2px 6px color-mix(in srgb, var(--mt-a) 35%, transparent); }
 .mt-pagebtn:focus-visible { outline: 3px solid var(--mt-a); outline-offset: 2px; }
 
 /* In-page jump links */
 .mt-nav a { color: var(--mt-a); border-color: var(--mt-a-line); background: var(--mt-a-soft); font-weight: var(--cds-font-weight-medium); }
-.mt-nav a:hover, .mt-nav a:focus-visible { background: var(--mt-a); color: var(--color-panel); border-color: var(--mt-a); }
+.mt-nav a:hover, .mt-nav a:focus-visible { background: var(--mt-a); color: #fff; border-color: var(--mt-a); }
 .mt-nav a::after { content: " ↓"; opacity: .7; }
 
 /* Right now / Forecast tabs */
@@ -209,13 +209,13 @@
 /* Toggle and action buttons */
 .mt-btn { border-color: var(--mt-a-line); color: var(--color-fg); transition: background .12s, border-color .12s, color .12s; }
 .mt-btn:hover:not(:disabled) { border-color: var(--mt-a); background: var(--mt-a-soft); }
-.mt-btn[aria-pressed="true"] { background: var(--mt-a); color: var(--color-panel); border-color: var(--mt-a); }
+.mt-btn[aria-pressed="true"], .mt-btn[aria-pressed="true"]:hover { background: var(--mt-a); color: #fff; border-color: var(--mt-a); }
 .mt-btn:focus-visible { outline: 2px solid var(--mt-a); }
 .mt-btn:disabled { opacity: .55; cursor: default; }
-.mt-btn-primary { background: var(--mt-a); color: var(--color-panel); border-color: var(--mt-a); font-weight: var(--cds-font-weight-medium); font-size: var(--cds-font-size-body); padding: 7px 18px; }
-.mt-btn-primary:hover:not(:disabled) { background: color-mix(in srgb, var(--mt-a) 85%, var(--color-fg)); color: var(--color-panel); }
+.mt-btn-primary { background: var(--mt-a); color: #fff; border-color: var(--mt-a); font-weight: var(--cds-font-weight-medium); font-size: var(--cds-font-size-body); padding: 7px 18px; }
+.mt-btn-primary:hover:not(:disabled) { background: color-mix(in srgb, var(--mt-a) 85%, var(--color-fg)); color: #fff; }
 .mt-back { font-weight: var(--cds-font-weight-medium); color: var(--mt-a); border: 2px solid var(--mt-a); background: var(--color-panel); padding: 7px 16px; }
-.mt-back:hover:not(:disabled) { background: var(--mt-a); color: var(--color-panel); }
+.mt-back:hover:not(:disabled) { background: var(--mt-a); color: #fff; }
 .mt-btn-danger:hover:not(:disabled) { border-color: var(--color-bad); color: var(--color-bad); background: color-mix(in srgb, var(--color-bad) 10%, var(--color-panel)); }
 .mt-btn-danger[data-armed="1"] { background: var(--color-bad); color: var(--color-panel); border-color: var(--color-bad); }
 
@@ -223,7 +223,7 @@
 .mt-tile { border-width: 1px; box-shadow: 0 1px 2px color-mix(in srgb, var(--color-fg) 6%, transparent); }
 .mt-tile:hover, .mt-tile:focus-visible { border-color: var(--mt-a); box-shadow: 0 0 0 2px var(--mt-a-soft), 0 4px 10px -4px color-mix(in srgb, var(--mt-a) 40%, transparent); }
 .mt-more { text-decoration: none !important; color: var(--mt-a); background: var(--mt-a-soft); border-radius: 999px; padding: 1px 8px; font-weight: var(--cds-font-weight-medium); }
-.mt-tile:hover .mt-more, .mt-tile:focus-visible .mt-more { background: var(--mt-a); color: var(--color-panel); text-decoration: none; }
+.mt-tile:hover .mt-more, .mt-tile:focus-visible .mt-more { background: var(--mt-a); color: #fff; text-decoration: none; }
 .mt-wl-row:hover td { background: var(--mt-a-soft); }
 .mt-wl-row[aria-selected="true"] td { background: var(--mt-a-soft); }
 .mt-wl-row[aria-selected="true"] td:first-child { box-shadow: inset 4px 0 0 var(--mt-a); }
@@ -477,7 +477,7 @@
 .mt-s32-x:hover { background: color-mix(in srgb, var(--color-fg) 8%, transparent); color: var(--color-fg); }
 .mt-s32-x:focus-visible { outline: 2px solid var(--mt-a); }
 .mt-s32-dlg-tabs { display: none; }
-.mt-s32-dlg-tabs button[aria-pressed="true"] { background: var(--mt-a); color: var(--color-panel); border-color: var(--mt-a); }
+.mt-s32-dlg-tabs button[aria-pressed="true"] { background: var(--mt-a); color: #fff; border-color: var(--mt-a); }
 .mt-s32-dlg-main { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(340px, 1fr); min-height: 0; }
 .mt-s32-dlg-rep { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; }
 .mt-s32-view { display: flex; gap: 4px; padding: 10px 22px 8px; border-bottom: 1px solid var(--color-border-line); }
@@ -4135,7 +4135,13 @@ dash.draw('mine-homes', (el) => {
     const hs = homes(); if (!hs.length) return;
     if (!hs.some((h) => h.id === chosen)) chosen = (hs.find((h) => h.role === 'investment') || hs[0]).id;
     const h = hs.find((x) => x.id === chosen);
-    u.tabs.replaceChildren(...hs.map((x) => { const b = mk('button', 'mt-btn', x.address); b.type = 'button'; b.setAttribute('aria-pressed', String(x.id === chosen)); b.addEventListener('click', () => { chosen = x.id; refresh(u); }); return b; }));
+    // the buttons stay in place between redraws, so a redraw can't swallow a click
+    const key = hs.map((x) => `${x.id}|${x.address}`).join('\n');
+    if (u.tabsKey !== key) {
+      u.tabsKey = key;
+      u.tabs.replaceChildren(...hs.map((x) => { const b = mk('button', 'mt-btn', x.address); b.type = 'button'; b.dataset.home = x.id; b.addEventListener('click', () => { chosen = x.id; refresh(u); }); return b; }));
+    }
+    u.tabs.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.home === chosen)));
     if (u.built !== h.id) build(u, h);
     const n = numbers(h);
     Object.entries(u.inputs).forEach(([k, i]) => {

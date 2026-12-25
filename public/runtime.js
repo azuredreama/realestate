@@ -293,8 +293,10 @@
     if (window.ResizeObserver) { const ro = new ResizeObserver(heights); ro.observe(bar); if (pages) ro.observe(pages); }
     heights();
     if (window.mt) window.mt.nextCheck = DAILY;
-    new MutationObserver((muts) => { if (muts.some((m) => m.attributeName === 'hidden')) schedule(); })
-      .observe(root, { attributes: true, attributeFilter: ['hidden'], subtree: true });
+    // Redraw when something is really shown or hidden. Setting hidden on an element that's already hidden is also
+    // reported here; a drawing that does that must not set off another redraw, or the page redraws forever.
+    new MutationObserver((muts) => { if (muts.some((m) => (m.oldValue === null) === m.target.hasAttribute('hidden'))) schedule(); })
+      .observe(root, { attributes: true, attributeFilter: ['hidden'], attributeOldValue: true, subtree: true });
     let w = innerWidth;
     addEventListener('resize', () => { if (innerWidth !== w) { w = innerWidth; schedule(); } });
     runAll();
