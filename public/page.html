@@ -269,8 +269,33 @@
 .mt-mine-bar span { flex: 1 1 0; min-width: 2px; border-radius: 4px; }
 .mt-mine-block .mt-eg { margin-left: 0; margin-bottom: 12px; }
 .mt-chart[hidden] { display: none; }
-.mt-mine-chat { border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); height: min(520px, 75vh); overflow: hidden; }
+/* My properties chat: a bubble in the corner that opens a chat window */
+#page-mine { padding-bottom: 84px; }
+#mine-chat { position: fixed; z-index: 30; right: max(20px, env(safe-area-inset-right)); bottom: max(20px, env(safe-area-inset-bottom)); width: 58px; height: 58px; }
+.mt-bub { all: unset; box-sizing: border-box; position: absolute; right: 0; bottom: 0; width: 58px; height: 58px; border-radius: 50%; display: grid; place-items: center; cursor: pointer; background: var(--mt-a); color: #fff; box-shadow: 0 6px 20px rgba(0,0,0,.28); transition: transform .15s ease-out; }
+.mt-bub:hover { transform: scale(1.06); }
+.mt-bub:focus-visible { outline: 3px solid var(--color-fg); outline-offset: 3px; }
+.mt-bub svg { width: 27px; height: 27px; }
+.mt-bub .mt-bub-x, .mt-bub[aria-expanded="true"] .mt-bub-c { display: none; }
+.mt-bub[aria-expanded="true"] .mt-bub-x { display: block; }
+.mt-bub-dot { position: absolute; top: 1px; right: 1px; width: 15px; height: 15px; box-sizing: border-box; border-radius: 50%; background: var(--cds-chart-status-critical, #d03b3b); border: 2px solid var(--color-panel); }
+.mt-bub-dot[hidden] { display: none; }
+.mt-mine-chat { position: fixed; right: max(20px, env(safe-area-inset-right)); bottom: calc(max(20px, env(safe-area-inset-bottom)) + 70px); width: 400px; height: min(620px, calc(100dvh - 170px)); overflow: hidden; border: 1px solid var(--color-border-line); border-radius: 16px; background: var(--color-panel); box-shadow: 0 14px 44px rgba(0,0,0,.28); animation: mt-s32-in .2s ease-out; }
+.mt-mine-chat[hidden] { display: none; }
 .mt-mine-chat .mt-s32-chat { height: 100%; border-left: 0; }
+.mt-mine-chat .mt-s32-chat-h { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; border-bottom: 1px solid var(--color-border-line); margin-bottom: 10px; }
+.mt-mine-chat .mt-s32-chat-h > span, .mt-mine-chat .mt-s32-chat-h > .mt-s32-link { grid-column: 1 / -1; justify-self: start; }
+.mt-bub-close { all: unset; cursor: pointer; width: 44px; height: 44px; margin: -10px -12px -10px 0; display: grid; place-items: center; font-size: 24px; line-height: 1; color: var(--color-fg-muted); border-radius: 50%; }
+.mt-bub-close:focus-visible { outline: 2px solid var(--mt-a); }
+@media (max-width: 600px) {
+  .mt-mine-chat { left: 0; right: 0; top: var(--vv-top, 0px); bottom: auto; width: auto; height: var(--vv-h, 100dvh); border: 0; border-radius: 0; }
+  .mt-mine-chat .mt-s32-chat-h { padding-top: max(14px, env(safe-area-inset-top)); }
+  .mt-mine-chat .mt-s32-msgs { overscroll-behavior: contain; }
+  .mt-bub[aria-expanded="true"] { visibility: hidden; }
+  html.mt-bub-open { overflow: hidden; }
+}
+@media (prefers-reduced-motion: reduce) { .mt-mine-chat { animation: none; } .mt-bub { transition: none; } }
+@media print { #mine-chat { display: none; } }
 @media (max-width: 600px) { .mt-mine-fields, .mt-mine-kpis { grid-template-columns: 1fr 1fr; } .mt-mine-fields .mt-seg-label { overflow-wrap: anywhere; } }
 .mt-tr-group td { font-weight: 600; padding-top: 14px; color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); text-transform: uppercase; letter-spacing: .04em; }
 /* property breakdown: summary first, like a listing page */
@@ -1137,6 +1162,7 @@
   </div>
 
   <div class="mt-page" id="page-mine" role="tabpanel" aria-labelledby="pg-btn-mine" hidden>
+    <div id="mine-chat" data-draw="mine-chat" data-source="my_properties"></div>
     <div class="mt-group" id="g-mine">
       <div class="mt-group-head">
         <h2 class="mt-gh">My properties</h2>
@@ -1146,11 +1172,6 @@
       <section class="mt-card" id="mine-homes">
         <h2>Your homes</h2>
         <div class="mt-mine-grid" data-draw="mine-homes" data-source="my_properties"></div>
-      </section>
-
-      <section class="mt-card" id="mine-chat">
-        <h2>Ask Claude about your properties</h2>
-        <div data-draw="mine-chat" data-source="my_properties"></div>
       </section>
 
       <section class="mt-card" id="mine-value">
@@ -4741,19 +4762,51 @@ dash.draw('mine-homes', (el) => {
       msgs.appendChild(t);
     }
     panel._send.disabled = busy;
+    if (o.drawn) o.drawn(messages);
     if (first || atBottom || cur.sent) { msgs.scrollTop = msgs.scrollHeight; cur.sent = false; }
     cur.drawn = true;
   };
   panel = chatPanel();
   panel.stop = () => { over = true; clearTimeout(cur.timer); };
   panel.poll = () => pollChat(0);
+  panel.toEnd = () => { panel._msgs.scrollTop = panel._msgs.scrollHeight; };
   return panel;
   };
 
-  // My properties: the same chat, about the homes you own
+  // My properties: the same chat, about the homes you own, behind a bubble in the corner of that page
   dash.draw('mine-chat', {
     mount: (el) => {
-      const wrap = mk('div', 'mt-mine-chat');
+      const wrap = mk('div', 'mt-mine-chat'); wrap.id = 'mine-chat-win'; wrap.hidden = true;
+      wrap.setAttribute('role', 'dialog'); wrap.setAttribute('aria-label', 'Ask Claude about your properties');
+      const bub = mk('button', 'mt-bub'); bub.type = 'button';
+      bub.setAttribute('aria-controls', wrap.id); bub.setAttribute('aria-expanded', 'false');
+      bub.setAttribute('aria-label', 'Ask Claude about your properties'); bub.title = 'Ask Claude about your properties';
+      bub.innerHTML = '<svg class="mt-bub-c" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-12.2 7.5L3 21l2-5.8A8.4 8.4 0 1 1 21 11.5z"/><path d="M8.5 11.5h.01M12.5 11.5h.01M16.5 11.5h.01"/></svg><svg class="mt-bub-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+      const dot = mk('span', 'mt-bub-dot'); dot.hidden = true; dot.setAttribute('role', 'img'); dot.setAttribute('aria-label', 'New reply'); bub.appendChild(dot);
+      // a red dot when Claude has answered since this browser last had the chat open
+      const SEEN = 'mt-mine-chat-seen'; let last = '';
+      const read = () => { dot.hidden = true; if (last) try { localStorage.setItem(SEEN, last); } catch {} };
+      const drawn = (messages) => {
+        const m = messages.filter((x) => x.role !== 'user').pop(); last = m ? String(m.id) : '';
+        let was = ''; try { was = localStorage.getItem(SEEN) || ''; } catch {}
+        if (!wrap.hidden) read(); else dot.hidden = !last || last === was;
+      };
+      const phone = matchMedia('(max-width: 600px)');
+      const lock = () => document.documentElement.classList.toggle('mt-bub-open', !wrap.hidden && !wrap.closest('.mt-page[hidden]'));
+      const toggle = (open) => {
+        wrap.hidden = !open; bub.setAttribute('aria-expanded', String(open)); lock();
+        if (open) { read(); wrap._chat.toEnd(); wrap._chat.poll(); if (!phone.matches) wrap._chat._ta.focus(); }
+        else bub.focus();
+      };
+      bub.addEventListener('click', () => toggle(wrap.hidden));
+      wrap.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') { ev.stopPropagation(); toggle(false); } });
+      new MutationObserver(lock).observe(el.closest('.mt-page'), { attributes: true, attributeFilter: ['hidden'] });
+      // on a phone the window fills the part of the screen the keyboard leaves free
+      const vv = window.visualViewport;
+      if (vv) {
+        const fit = () => { wrap.style.setProperty('--vv-h', `${vv.height}px`); wrap.style.setProperty('--vv-top', `${vv.offsetTop}px`); };
+        vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); fit();
+      }
       const start = () => {
         if (wrap._chat) wrap._chat.stop();
         const c = makeChat({ id: 'mine', title: 'Your homes, selling and tax',
@@ -4761,7 +4814,10 @@ dash.draw('mine-homes', (el) => {
           placeholder: 'Ask about your properties\u2026', note: 'General information, not financial or tax advice. Anyone with the passcode can read this chat.',
           empty: 'Ask anything about your two homes. For example:',
           suggest: ['Should I sell the investment property before or after July 2027?', 'What would I walk away with if I sold at today\u2019s prices?', 'How should I prepare the investment property for owner-occupier buyers?', 'What happens if I rent out my home?'],
-          shown: () => wrap.isConnected && !wrap.closest('[hidden]') });
+          drawn, shown: () => wrap.isConnected && !wrap.closest('.mt-page[hidden]') });
+        const x = mk('button', 'mt-bub-close', '\u00d7'); x.type = 'button'; x.setAttribute('aria-label', 'Close the chat');
+        x.addEventListener('click', () => toggle(false));
+        const h = c.querySelector('.mt-s32-chat-h'); h.firstChild.after(x); h.appendChild(clear);
         wrap._chat = c; wrap.replaceChildren(c); c.poll();
       };
       const clear = mk('button', 'mt-s32-link', 'Clear this chat'); clear.type = 'button';
@@ -4772,7 +4828,7 @@ dash.draw('mine-homes', (el) => {
         clear.disabled = false; delete clear.dataset.armed; clear.textContent = r && r.ok ? 'Clear this chat' : "It couldn't be cleared. Try again";
         if (r && r.ok) start();
       });
-      el.append(wrap, clear); start();
+      el.append(wrap, bub); start();
       window.addEventListener('mt-lang', start);
     },
   });
