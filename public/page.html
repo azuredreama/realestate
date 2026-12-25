@@ -279,6 +279,21 @@
 .mt-mine-todo { display: flex; flex-wrap: wrap; gap: 10px; }
 .mt-mine-todo > div { flex: 1 1 270px; display: flex; justify-content: space-between; align-items: center; gap: 12px; border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: 10px 14px; }
 .mt-mine-sum { max-width: 640px; }
+.mt-mine-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.mt-mine-f input[type="range"] { width: 100%; margin: 4px 0 0; accent-color: var(--mt-a); min-height: 28px; }
+.mt-mine-cmp { max-width: 820px; }
+#page-mine .mt-mine-cmp th:not(:first-child), #page-mine .mt-mine-cmp td { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+@media (max-width: 600px) {
+  #page-mine .mt-mine-cmp { table-layout: fixed; }
+  .mt-mine-cmp th:first-child { width: 43%; }
+  .mt-mine-cmp.is-pair th:first-child { width: 48%; }
+  #page-mine .mt-mine-cmp thead th:not(:first-child) { white-space: normal; overflow-wrap: normal; }
+}
+.mt-mine-cmp th .mt-small { font-weight: 400; }
+.mt-mine-cmp td.is-best { font-weight: 700; }
+.mt-mine-cmp td.is-best::after { content: "Best"; display: block; font-size: var(--cds-font-size-caption); color: var(--mt-a); }
+.mt-mine-cmp tr.is-mine > * { background: var(--mt-a-soft); }
+.mt-mine-cmp tr.is-total > * { font-weight: 600; border-top: 2px solid var(--color-border-line); }
 .mt-mine-out > .mt-eg { margin: 4px 0 18px; }
 #mine-calc, .mt-mine-out { scroll-margin-top: 64px; }
 .mt-mine-sum td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
@@ -1241,6 +1256,12 @@
         <h2>Sale and negative gearing calculator</h2>
         <p class="mt-note">This answers three questions: what you'd walk away with if you sold, what the home costs you each year after tax, and whether waiting to sell is worth it. Pick a home to begin.</p>
         <div data-draw="mine-calc" data-source="my_properties cash_rate reiv_suburbs"></div>
+      </section>
+
+      <section class="mt-card" id="mine-what">
+        <h2>What if? Try different situations</h2>
+        <p class="mt-note">Pretend either home is paid off, has a loan, is rented out or is sold. Nothing here changes your saved numbers.</p>
+        <div data-draw="mine-what" data-source="my_properties cash_rate reiv_suburbs"></div>
       </section>
 
       <section class="mt-card" id="mine-key">
@@ -4136,7 +4157,7 @@ dash.draw('mine-homes', (el) => {
   const say = (el, text) => { if (el._said !== text) { el._said = text; el.textContent = text; } };
   const SHARED = ['income', 'cash', 'infl'];
   const edits = {};                       // home id -> what's been typed but not saved
-  let chosen = null, calc = null;
+  let chosen = null, calc = null, what = null;
   const settings = () => all().find((r) => r.id === 'settings') || { id: 'settings', role: 'settings' };
   const numbers = (h) => {
     const e = edits[h.id] || {}, sh = edits.settings || {}, st = settings();
@@ -4259,7 +4280,187 @@ dash.draw('mine-homes', (el) => {
     u.banner.textContent = left ? `${need.length - left} of ${need.length} main numbers filled in. Where a box is empty, we use the grey number as an estimate.` : 'All the main numbers are yours.';
     drawStart();
     results(u.out, h, n, left);
+    if (what) drawWhat(what);
   };
+
+  // ---------- what if: both homes together ----------
+  // Every situation starts from the same wealth as today. A smaller loan than the real one uses up cash, a bigger one
+  // frees it, and that cash earns (or gives up) taxed bank interest. Otherwise "paid off" would always win for free.
+  // plan: [{ n, loan, rate, use: 'live' | 'rent' | 'sell', extra }]
+  const simulate = (plan, g, years, now) => {
+    const { income, cash: bank } = plan[0].n;
+    let pot = 0;
+    plan.forEach((p) => {
+      pot += p.loan - p.n.loan;
+      if (p.use === 'sell') pot += p.n.sale * (1 - p.n.sellPct / 100) - p.loan - saleTax(p.n, p.n.sale, now, p.n.v27).tax;
+    });
+    const start = pot, kept = plan.filter((p) => p.use !== 'sell');
+    const ys = kept.map((p) => ({ p, y: yearOf({ ...p.n, loan: p.loan, rate: p.rate, living: p.use === 'live', costs: p.n.costs + (p.use === 'rent' ? p.extra : 0) }) }));
+    const rented = ys.filter((x) => x.p.use === 'rent');
+    const add = (list) => list.reduce((t, x) => t + x.y.taxable, 0);
+    let taxable = add(rented.filter((x) => x.p.n.gear || x.y.taxable > 0));
+    const held = add(rented.filter((x) => !x.p.n.gear && x.y.taxable < 0));    // these losses only count against rent
+    if (taxable > 0) taxable = Math.max(0, taxable + held);
+    const flow = ys.reduce((t, x) => t + x.y.before, 0), taxOn = (extra) => tax(income + extra) - tax(income);
+    const first = { flow, interest: ys.reduce((t, x) => t + x.y.interest, 0), rentTax: taxOn(taxable), bank: start * bank / 100 };
+    first.bank -= taxOn(taxable + first.bank) - first.rentTax;
+    first.net = flow - first.rentTax + first.bank;
+    for (let i = 0; i < years; i++) { const earned = pot * bank / 100; pot += flow + earned - taxOn(taxable + earned); }
+    const at = now + years * YEAR;
+    const homesWorth = kept.reduce((t, p) => {
+      const v = priceAt(p.n.sale, g, years), v27 = priceAt(p.n.sale, g, Math.max(0, (NEW_RULES - now) / YEAR));
+      return t + v * (1 - p.n.sellPct / 100) - p.loan - saleTax(p.n, v, at, v27).tax;
+    }, 0);
+    return { start, first, owed: kept.reduce((t, p) => t + p.loan, 0), end: pot + homesWorth };
+  };
+  mt.mine.simulate = simulate;
+
+  const KEEP = 'mt-mine-what';
+  const pretend = (() => { try { return { years: 5, homes: {}, ...JSON.parse(localStorage.getItem(KEEP) || '{}') }; } catch { return { years: 5, homes: {} }; } })();
+  const keep = () => { try { localStorage.setItem(KEEP, JSON.stringify(pretend)); } catch {} };
+  const usual = (n) => (n.living ? 'live' : 'rent');
+  const someLoan = (n) => Math.round((n.loan > 0 ? n.loan : n.price * .8) / 1000) * 1000;
+  // Agent fees (about 7% of rent) and land tax start when your own home is rented out.
+  const letting = (n) => (n.exempt && n.living ? (pretend.extra !== '' && pretend.extra != null ? +pretend.extra || 0 : Math.round((n.rent * 50 * .07 + 2500) / 100) * 100) : 0);
+  const planFor = (list, over) => list.map(({ h, n }) => { const o = over[h.id] || {}, has = (v) => v != null && v !== ''; return { h, n, use: o.use || usual(n), loan: has(o.loan) ? +o.loan || 0 : n.loan, rate: has(o.rate) ? +o.rate || 0 : n.rate, extra: letting(n) }; });
+
+  dash.draw('mine-what', {
+    mount: (el) => {
+      const u = { chips: mk('div', 'mt-mine-chips'), form: mk('form', 'mt-mine-form'), out: mk('div', 'mt-mine-out'), inputs: {} };
+      u.chips.setAttribute('role', 'group'); u.chips.setAttribute('aria-label', 'Quick set-ups');
+      u.form.addEventListener('submit', (ev) => ev.preventDefault());
+      u.form.addEventListener('input', (ev) => {
+        const { h, w } = ev.target.dataset; if (!w) return;
+        if (h) (pretend.homes[h] = pretend.homes[h] || {})[w] = ev.target.value; else pretend[w] = w === 'years' ? +ev.target.value : ev.target.value;
+        keep(); drawWhat(u, ev.target);
+      });
+      el.append(u.chips, u.form, u.out);
+      return u;
+    },
+    update: (el, u) => { what = u; if (homes().length) drawWhat(u); },
+  });
+
+  const buildWhat = (u, list) => {
+    const paid = () => ({ loan: 0 }), owe = (id, n) => ({ loan: someLoan(n) });
+    const sets = [['As it is now', () => ({})], ['Both paid off', paid], ...list.map(({ h }) => [`Only ${h.address} paid off`, (id, n) => (id === h.id ? paid(id, n) : owe(id, n))]), ['Loans on both', owe]];
+    u.chips.replaceChildren(...(list.length === 2 ? sets : sets.slice(0, 2)).map(([label, f]) => {
+      const b = mk('button', 'mt-btn', label); b.type = 'button';
+      b.addEventListener('click', () => {
+        pretend.homes = Object.fromEntries(homes().map((h) => [h.id, f(h.id, numbers(h))])); keep(); drawWhat(u);
+      });
+      return b;
+    }));
+    u.inputs = {};
+    const add = (grid, label, hint, i, w, h, more) => {
+      const wrap = mk('div', 'mt-mine-f'), l = mk('label'), p = mk('p', null, hint);
+      i.dataset.w = w; if (h) i.dataset.h = h.id; p.id = `what-hint-${w}-${h ? h.id : 'all'}`; i.setAttribute('aria-describedby', p.id);
+      l.append(mk('span', 'mt-seg-label', label), i); wrap.append(l); if (more) wrap.append(more); wrap.append(p); grid.append(wrap);
+      (u.inputs[h ? h.id : 'all'] = u.inputs[h ? h.id : 'all'] || {})[w] = i; return wrap;
+    };
+    const group = (title) => { const f = mk('fieldset', 'mt-mine-set'), g = mk('div', 'mt-mine-fields'); f.append(mk('legend', null, title), g); u.form.append(f); return g; };
+    u.form.replaceChildren();
+    list.forEach(({ h, n }) => {
+      const g = group(h.address);
+      add(g, 'What happens to it', h.role === 'home' ? 'If you rent it out or sell it, you\u2019d have to pay rent somewhere else. That\u2019s counted.' : 'Selling uses the sale price and selling costs from the calculator above.',
+        pick(h.role === 'home' ? [['live', 'Live in it'], ['rent', 'Rent it out'], ['sell', 'Sell it now']] : [['rent', 'Keep renting it out'], ['sell', 'Sell it now']], usual(n)), 'use', h);
+      const r = inp('range', null, { min: 0, max: Math.max(100000, Math.ceil(n.sale * .9 / 1e4) * 1e4), step: 5000 }); r.className = ''; r.dataset.w = 'loan'; r.dataset.h = h.id; r.setAttribute('aria-label', `Pretend loan on ${h.address}`);
+      add(g, 'Pretend loan ($)', 'Slide it or type an amount. 0 means paid off.', inp('number', null, { min: 0 }), 'loan', h, r); u.inputs[h.id].slide = r;
+      add(g, 'Loan interest rate (%)', 'The rate you\u2019d pay on that loan.', inp('number', null, { min: 0 }), 'rate', h);
+    });
+    const g = group('For the comparison');
+    add(g, 'How far ahead to look', 'We work out what you\u2019d have if you sold everything at the end.', pick([['1', '1 year'], ['3', '3 years'], ['5', '5 years']], '5'), 'years');
+    if (list.some((x) => x.h.role === 'home')) add(g, 'Extra yearly costs if you rent out your own home ($)', 'Agent fees and land tax start once it\u2019s rented. Leave it empty to use our rough estimate.', inp('number', null, { min: 0 }), 'extra');
+  };
+
+  const drawWhat = (u, typing) => {
+    const list = homes().map((h) => ({ h, n: numbers(h) })).filter((x) => x.n.price > 0 && x.n.sale > 0);
+    if (!list.length) { u.out.replaceChildren(mk('p', 'mt-note', 'Enter a price for each home in the calculator first.')); return; }
+    const key = list.map((x) => `${x.h.id}|${x.h.address}|${x.n.sale}`).join('\n');
+    if (u.key !== key) { u.key = key; buildWhat(u, list); }
+    const mine = planFor(list, pretend.homes), today = planFor(list, {}), now = midnight(), T = [1, 3, 5].includes(pretend.years) ? pretend.years : 5;
+    mine.forEach((p) => {
+      const i = u.inputs[p.h.id], put = (el, v) => { if (el !== typing && el.value !== String(v)) el.value = v; };
+      put(i.use, p.use); put(i.loan, p.loan); put(i.slide, p.loan); put(i.rate, p.rate);
+    });
+    put2(u.inputs.all.years, T, typing);
+    if (u.inputs.all.extra) { u.inputs.all.extra.placeholder = Math.max(...list.map((x) => (x.h.role === 'home' ? Math.round((x.n.rent * 50 * .07 + 2500) / 100) * 100 : 0))).toLocaleString('en-AU'); put2(u.inputs.all.extra, pretend.extra ?? '', typing); }
+
+    const out = u.out, frag = [], span = T === 1 ? '1 year' : `${T} years`;
+    const path = PATHS[1], G = (p) => [p[1], p[2]];
+    const a = simulate(today, G(path), T, now), b = simulate(mine, G(path), T, now);
+    const guessing = list.reduce((t, x) => t + needed(x.h, x.n).filter((k) => x.n.guessed.has(k)).length, 0);
+    if (guessing) frag.push(mk('p', 'mt-eg', `Example only for now: ${guessing} main ${guessing === 1 ? 'number is' : 'numbers are'} still our estimate. Fill them in above before trusting which situation wins.`));
+
+    // now against pretend
+    const same = mine.every((p, i) => p.use === today[i].use && p.loan === today[i].loan && p.rate === today[i].rate);
+    const b1 = block('Now, compared with your pretend version'), d1 = b.first.net - a.first.net, dT = b.end - a.end;
+    b1.append(mk('p', 'mt-lead-in', same ? 'You haven\u2019t changed anything yet. Press a button or move a slider above.' : `Your pretend version is about ${$$(Math.abs(d1))} a year ${d1 >= 0 ? 'better' : 'worse'} at the start, and leaves you about ${$$(Math.abs(dT))} ${dT >= 0 ? 'ahead' : 'behind'} after ${span} if prices recover slowly.`));
+    const t1 = mk('table', 'mt-table mt-mine-cmp is-pair'), h1 = mk('thead'), r1 = mk('tr'), tb1 = mk('tbody');
+    ['In the first year', 'Now', 'Pretend'].forEach((x) => r1.append(mk('th', null, x))); h1.append(r1); t1.append(h1, tb1);
+    const line = (name, why, x, y, total) => { const tr = mk('tr', total ? 'is-total' : ''), th = mk('th', null, name); th.scope = 'row'; if (why) th.append(mk('span', 'mt-small mt-block', why)); tr.append(th, mk('td', null, $$(x)), mk('td', null, $$(y))); tb1.append(tr); };
+    line('Total owing', '', a.owed, b.owed);
+    line('Spare cash compared with today', b.start < -1 ? 'A minus means money you\u2019d have to find' : 'From a sale or a bigger loan', a.start, b.start);
+    line('Rent and rent saved, minus bills and interest', 'Living in your own home saves you rent, so that counts as money in', a.first.flow, b.first.flow);
+    line('Tax on the rent', 'A plus is tax you save, a minus is tax you pay', -a.first.rentTax || 0, -b.first.rentTax || 0);
+    line('Bank interest on the spare cash, after tax', '', a.first.bank, b.first.bank);
+    line('Better or worse off in a year', 'Before any change in what the homes are worth', a.first.net, b.first.net, true);
+    line(`What you\u2019d have after ${span}`, 'Homes sold, loans repaid and tax paid, if prices recover slowly', a.end, b.end, true);
+    const w1 = mk('div', 'mt-table-wrap'); w1.append(t1); b1.append(w1);
+    if (mine.some((p) => p.use !== 'sell' && p.loan > p.n.loan + 1)) b1.append(mk('p', 'mt-small', 'A pretend loan is treated as if it was used to buy that home. In real life, borrowing again on a home only cuts your tax if you spend the money on an investment.'));
+    frag.push(b1);
+
+    // the main situations, ranked
+    const home = list.find((x) => x.h.role === 'home'), inv = list.find((x) => x.h.role !== 'home');
+    const rows = [['Keep everything as it is now', '', {}]];
+    if (inv) {
+      if (inv.n.loan > 0) rows.push([`Pay off ${inv.h.address}`, '', { [inv.h.id]: { loan: 0 } }]);
+      rows.push([`Sell ${inv.h.address}`, '', { [inv.h.id]: { use: 'sell' } }]);
+    }
+    if (home) {
+      if (home.n.loan > 0) rows.push([`Pay off ${home.h.address}`, '', { [home.h.id]: { loan: 0 } }]);
+      else rows.push([`Borrow against ${home.h.address}`, 'Money left in the bank', { [home.h.id]: { loan: someLoan(home.n) } }]);
+      if (usual(home.n) === 'live') rows.push([`Rent out ${home.h.address}`, 'You rent somewhere else', { [home.h.id]: { use: 'rent' } }]);
+      rows.push([`Sell ${home.h.address}`, 'You rent somewhere else', { [home.h.id]: { use: 'sell' } }]);
+      if (inv && inv.n.loan > 0) rows.push([`Sell ${home.h.address} and pay off ${inv.h.address}`, 'You rent somewhere else', { [home.h.id]: { use: 'sell' }, [inv.h.id]: { loan: 0 } }]);
+    }
+    if (home && inv) rows.push(['Sell both', 'You rent somewhere else', { [home.h.id]: { use: 'sell' }, [inv.h.id]: { use: 'sell' } }]);
+    const base = PATHS.map((p) => simulate(today, G(p), T, now).end);
+    const score = (plan) => PATHS.map((p, i) => simulate(plan, G(p), T, now).end - base[i]);
+    const all = rows.map(([name, note, over]) => { const plan = planFor(list, over); return { name, note, vals: score(plan), start: simulate(plan, [0, 0], 0, now).start }; });
+    const free = all.filter((r) => r.start >= -1), best = PATHS.map((_, i) => d3.max(free, (r) => r.vals[i]));   // only choices that need no extra money can be "Best"
+    all.sort((x, y) => d3.sum(y.vals) - d3.sum(x.vals));
+    if (!same) all.push({ name: 'Your pretend version', note: '', vals: score(mine), start: b.start, mine: true });
+    const b2 = block('Which situation comes out ahead?', `How much better or worse off you\u2019d be after ${span} than keeping everything as it is, for three ways prices could go. Best results first.`);
+    const top = PATHS.map((_, i) => free.find((r) => r.vals[i] === best[i]).name), costly = all.filter((r) => !r.mine && r.start < -1 && r.vals.some((v) => v > 500));
+    b2.append(mk('p', 'mt-lead-in', new Set(top).size === 1 ? `Of the choices that need no extra money, "${top[0]}" comes out ahead whichever way prices go.` : 'Of the choices that need no extra money, the winner depends on what prices do:'));
+    if (new Set(top).size > 1) { const ol = mk('ul', 'mt-pd-list'); PATHS.forEach((p, i) => ol.append(mk('li', null, `${p[0]}: ${top[i]}`))); b2.append(ol); }
+    costly.forEach((r) => b2.append(mk('p', 'mt-small', `"${r.name}" also beats today, but only if you have ${$$(-r.start)} sitting in savings.`)));
+    const t2 = mk('table', 'mt-table mt-mine-cmp'), h2 = mk('thead'), r2 = mk('tr'), tb2 = mk('tbody');
+    ['Situation', ...PATHS.map((p) => p[0])].forEach((x) => r2.append(mk('th', null, x))); h2.append(r2); t2.append(h2, tb2);
+    all.forEach((r) => {
+      const tr = mk('tr', r.mine ? 'is-mine' : ''), th = mk('th', null, r.name); th.scope = 'row';
+      if (r.note) th.append(mk('span', 'mt-small mt-block', r.note));
+      if (r.start < -1) th.append(mk('span', 'mt-small mt-block', `You\u2019d need to find ${$$(-r.start)}`));
+      tr.append(th, ...r.vals.map((v, i) => mk('td', !r.mine && r.start >= -1 && v === best[i] ? 'is-best' : '', Math.abs(v) < 500 ? '$0' : `${v > 0 ? '+' : ''}${$k(v)}`)));
+      tb2.append(tr);
+    });
+    const w2 = mk('div', 'mt-table-wrap'); w2.append(t2); b2.append(w2); frag.push(b2);
+
+    // what the sums point to
+    const b3 = block('What tends to give the best result'), ul = mk('ul', 'mt-pd-list'), tip = (t, d) => { const li = mk('li'); li.append(mk('strong', null, `${t} `), document.createTextNode(d)); ul.append(li); };
+    const { income, cash: bank } = list[0].n, share = (tax(income) - tax(income - 1000)) / 1000;
+    tip('Keep debt on the rental, not on your own home.', home && inv && home.n.loan === 0 && inv.n.loan > 0 ? 'Interest on a rental can cut your tax, and interest on your own home can\u2019t. Your homes are already arranged this way.' : 'Interest on a rental can cut your tax, and interest on your own home can\u2019t. If both have loans, paying off your own home first usually leaves you better off.');
+    tip('Don\u2019t borrow just to get a tax deduction.', `At your income, each $1,000 of interest saves about ${$$(share * 1000)} in tax. The other ${$$(1000 - share * 1000)} is still gone.`);
+    if (inv && inv.n.loan > 0) {
+      tip(inv.n.rate > bank ? 'Spare savings do more against the loan than in the bank.' : 'Spare savings do more in the bank than against the loan.', `The loan costs ${inv.n.rate}% and savings earn ${bank}%. ${inv.n.rate > bank ? 'An offset account gives the same benefit as paying the loan down, and you can still get the money out.' : ''}`);
+      }
+    if (inv) { const be = breakEven(inv.n, 3, now); if (be != null) tip(`${inv.h.address} needs to ${be >= 0 ? 'grow' : 'avoid falling'} by more than about ${Math.abs(be).toFixed(1)}% a year to be worth keeping.`, 'That\u2019s over the next 3 years. If you expect less than that, selling comes out ahead. If you expect more, keeping it does.'); }
+    if (home) tip('Your own home has the best tax treatment.', 'Its growth is normally tax-free, and you save rent without paying tax on the saving. Renting it out swaps that for taxed rent, extra costs and rent of your own.');
+    b3.append(ul, mk('p', 'mt-small', 'These come from the sums above, using general tax rules. They don\u2019t know your plans, health, job security or how you feel about risk, so take them to an accountant or licensed adviser before acting. Capital losses you could use elsewhere aren\u2019t counted.'));
+    frag.push(b3);
+    out.replaceChildren(...frag);
+  };
+  const put2 = (el, v, typing) => { if (el !== typing && el.value !== String(v)) el.value = v; };
 
   const block = (title, note) => { const s = mk('div', 'mt-mine-block'); s.appendChild(mk('h3', null, title)); if (note) s.appendChild(mk('p', 'mt-note', note)); return s; };
   const results = (out, h, n, left) => {
