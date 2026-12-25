@@ -261,7 +261,30 @@
 .mt-mine-set legend { font-weight: 600; padding: 0 6px; }
 .mt-mine-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px 14px; align-items: end; }
 .mt-mine-fields .mt-seg-label { margin: 0; }
-.mt-input.mt-guess { font-style: italic; color: var(--color-fg-muted); border-style: dashed; }
+.mt-mine-set .mt-mine-fields { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 18px 20px; align-items: start; margin-top: 10px; }
+.mt-mine-f > label { display: grid; gap: 5px; }
+.mt-mine-f .mt-input { width: 100%; box-sizing: border-box; }
+.mt-mine-f p { margin: 6px 0 0; font-size: var(--cds-font-size-caption); line-height: 1.45; color: var(--color-fg-muted); }
+.mt-mine-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.mt-mine-top .mt-seg-label { font-weight: 600; }
+.mt-mine-tag { flex: none; font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+.mt-mine-tag.is-yours::before { content: "\2713  "; }
+.mt-mine-tag.is-todo { color: var(--mt-a); font-weight: 600; }
+.mt-mine-more { border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: 12px 14px; }
+.mt-mine-more > summary { cursor: pointer; }
+.mt-mine-more > summary span { display: block; font-weight: 400; margin: 3px 0 0 18px; }
+.mt-mine-more .mt-mine-set { border: 0; padding: 14px 0 0; }
+.mt-mine-steps { padding-left: 22px; max-width: 78ch; margin: 10px 0 14px; }
+.mt-mine-steps li { margin: 8px 0; }
+.mt-mine-todo { display: flex; flex-wrap: wrap; gap: 10px; }
+.mt-mine-todo > div { flex: 1 1 270px; display: flex; justify-content: space-between; align-items: center; gap: 12px; border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: 10px 14px; }
+.mt-mine-sum { max-width: 640px; }
+.mt-mine-out > .mt-eg { margin: 4px 0 18px; }
+#mine-calc, .mt-mine-out { scroll-margin-top: 64px; }
+.mt-mine-sum td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+#page-mine .mt-mine-sum td:last-child { white-space: nowrap; }
+.mt-mine-sum tr.is-total > * { font-weight: 600; border-top: 2px solid var(--color-border-line); }
+.mt-mine-sum th .mt-small { font-weight: 400; }
 .mt-mine-save { display: flex; gap: 12px; align-items: center; }
 .mt-mine-block { border-top: 1px solid var(--color-border-line); padding-bottom: 14px; }
 .mt-mine-kpis { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); margin-bottom: 12px; }
@@ -296,7 +319,7 @@
 }
 @media (prefers-reduced-motion: reduce) { .mt-mine-chat { animation: none; } .mt-bub { transition: none; } }
 @media print { #mine-chat { display: none; } }
-@media (max-width: 600px) { .mt-mine-fields, .mt-mine-kpis { grid-template-columns: 1fr 1fr; } .mt-mine-fields .mt-seg-label { overflow-wrap: anywhere; } }
+@media (max-width: 600px) { .mt-mine-kpis { grid-template-columns: 1fr 1fr; } .mt-mine-set .mt-mine-fields { grid-template-columns: 1fr; } .mt-mine-fields .mt-seg-label { overflow-wrap: anywhere; } }
 .mt-tr-group td { font-weight: 600; padding-top: 14px; color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); text-transform: uppercase; letter-spacing: .04em; }
 /* property breakdown: summary first, like a listing page */
 .mt-pd-hero { display: grid; gap: 14px; padding: 18px 20px; border: 1px solid var(--color-border-line); border-radius: var(--cds-radius-md, 12px); background: var(--color-panel); }
@@ -1169,6 +1192,16 @@
         <p class="mt-sub">The homes you own, and how the tax rules on losses, renting out and negative gearing apply to them.</p>
       </div>
 
+      <section class="mt-card" id="mine-start">
+        <h2>Start here</h2>
+        <ol class="mt-mine-steps">
+          <li><strong>Get four things together:</strong> your home loan app or statement, the rent you receive, last year's bills for the home (council, water, insurance, repairs), and a payslip.</li>
+          <li><strong>Fill in the main numbers for one home</strong> using the button below. Each box says what it means and where to find it. Skip any you don't know and we'll use an estimate.</li>
+          <li><strong>Press "Save these numbers"</strong>, then read the results underneath. They're example answers until your own numbers are in.</li>
+        </ol>
+        <div class="mt-mine-todo" data-draw="mine-start" data-source="my_properties cash_rate reiv_suburbs"></div>
+      </section>
+
       <section class="mt-card" id="mine-homes">
         <h2>Your homes</h2>
         <div class="mt-mine-grid" data-draw="mine-homes" data-source="my_properties"></div>
@@ -1176,7 +1209,7 @@
 
       <section class="mt-card" id="mine-value">
         <h2>Value over time</h2>
-        <p class="mt-note">Log a value whenever you get one: an agent's appraisal, a bank valuation or an online estimate. A few a year is enough to see the direction.</p>
+        <p class="mt-note">Log a value whenever you get one: an agent's appraisal, a bank valuation or an online estimate. A few a year is enough to see the direction. This is optional, and the calculator uses your latest one as the sale price.</p>
         <div data-draw="mine-value" data-source="my_properties reiv_suburbs"></div>
       </section>
 
@@ -1206,7 +1239,7 @@
 
       <section class="mt-card" id="mine-calc">
         <h2>Sale and negative gearing calculator</h2>
-        <p class="mt-note">Pick a home and change any number. The charts update as you type.</p>
+        <p class="mt-note">This answers three questions: what you'd walk away with if you sold, what the home costs you each year after tax, and whether waiting to sell is worth it. Pick a home to begin.</p>
         <div data-draw="mine-calc" data-source="my_properties cash_rate reiv_suburbs"></div>
       </section>
 
@@ -3988,7 +4021,7 @@ dash.draw('mine-homes', (el) => {
       const home = pick([], ''), date = inp('date', iso(midnight()), { required: true, max: iso(midnight()) }), val = inp('number', null, { required: true, min: 50000, max: 2e7, placeholder: 'e.g. 780000' }),
         src = pick([['Agent appraisal', 'Agent appraisal'], ['Bank valuation', 'Bank valuation'], ['Online estimate', 'Online estimate'], ['My estimate', 'My estimate']], 'Agent appraisal');
       const btn = mk('button', 'mt-btn mt-btn-primary', 'Log value'); btn.type = 'submit';
-      form.append(field('Home', home), field('Date', date), field('Value ($)', val), field('Where it came from', src), btn);
+      form.append(field('Home', home), field('Date of the valuation', date), field('What it was valued at ($)', val), field('Who gave you the value', src), btn);
       form.addEventListener('submit', async (ev) => {
         ev.preventDefault();
         const h = homes().find((x) => x.id === home.value);
@@ -4061,14 +4094,36 @@ dash.draw('mine-homes', (el) => {
   });
 
   // ---------- calculator ----------
-  const FIELDS = [
-    ['The home', [['price', 'Price paid ($)'], ['bought', 'Purchase date'], ['buyCosts', 'Stamp duty and buying costs ($)'], ['written', 'Building write-offs claimed so far ($)']]],
-    ['Each year', [['loan', 'Loan owing ($)'], ['rate', 'Loan interest rate (%)'], ['rent', 'Rent a week ($)'], ['costs', 'Rates, insurance, agent, repairs, land tax ($)'], ['dep', 'Building write-offs each year ($)'], ['income', 'Your taxable income ($)']]],
-    ['The sale', [['sale', 'Sale price ($)'], ['sellPct', 'Agent and selling costs (%)'], ['v27', 'Value on 1 July 2027 ($)'], ['cash', 'Interest you\u2019d earn on the money (%)'], ['infl', 'Inflation (%)']]],
-  ];
+  // What each box means. Text can be a function of { living, exempt } when it depends on how the home is used.
+  const HELP = {
+    mode: ['How it\u2019s used', 'Choose "Rented out" to see what would change if you moved out and let it.'],
+    loan: ['Loan still owing ($)', 'What you owe today, not what you first borrowed. It\u2019s the balance in your banking app. If you have an offset account, take off what\u2019s in it.'],
+    rate: ['Loan interest rate (%)', 'The yearly rate on your loan, such as 6.2. It\u2019s in your banking app or on your loan statement.'],
+    rent: [(c) => (c.living ? 'Rent you\u2019d pay elsewhere a week ($)' : 'Rent a week ($)'), (c) => (c.living ? 'What a similar home nearby would cost you to rent. It shows what living in your own home saves you.' : c.exempt ? 'What it could rent for each week. Look at similar homes listed for rent nearby.' : 'What your tenant pays each week, before the agent takes their fee. We count 50 weeks, to allow for gaps between tenants.')],
+    costs: ['Yearly running costs ($)', (c) => `Add up a full year of council rates, water, insurance${c.living ? ' and repairs' : ', agent fees, repairs and land tax'}, plus owners corporation fees if you have them. Leave out loan repayments.`],
+    income: ['Your income before tax ($)', 'Your yearly salary before tax, plus any other income. Don\u2019t take off this home\u2019s rental loss, because we do that for you. It sets your tax rate. Used for both homes.'],
+    sale: ['Sale price to test ($)', 'What you think it would sell for today. An agent\u2019s appraisal is a good start. Try a few prices to see how the result changes.'],
+    bought: ['Date you bought it', (c) => (c.exempt ? 'The date on your purchase contract. It adds the purchase to the "Value over time" chart.' : 'The date on your purchase contract. Owning it for over a year halves the taxed part of any profit if you sell before 1 July 2027.')],
+    price: ['Price paid ($)', 'The price on your purchase contract, without stamp duty.'],
+    buyCosts: ['Stamp duty and buying costs ($)', 'Stamp duty, conveyancer and inspections when you bought. It\u2019s on your settlement statement. We estimate it from the price paid.'],
+    sellPct: ['Selling costs (% of the price)', 'Agent commission, advertising and conveyancer together. Around 2% to 3% is a fair guess until you have an agent\u2019s quote.'],
+    gear: ['Can rental losses cut the tax on your wage?', 'This is negative gearing. Choose Yes if you signed to buy before 7:30pm on 12 May 2026. Choose No to see life without it.'],
+    dep: ['Building write-offs each year ($)', 'Also called depreciation: a yearly tax deduction for the building and fittings wearing out. It\u2019s on your tax return or a depreciation report. Leave it empty if you don\u2019t claim it.'],
+    written: ['Building write-offs claimed so far ($)', 'The "capital works" amounts from all your past tax returns, added up. They increase the taxed profit when you sell. Leave it empty if you\u2019ve never claimed any.'],
+    v27: ['Value on 1 July 2027 ($)', 'Your guess at its worth when the new tax rules start. Only growth after that date is taxed the new way. If you leave it empty we use the sale price.'],
+    cash: ['Savings interest rate (%)', 'What you\u2019d earn if you sold and put the money in the bank. Only used in "Sell now, or wait?". Used for both homes.'],
+    infl: ['Inflation (% a year)', 'How fast prices in general rise. Only used for tax on sales after 1 July 2027. Used for both homes.'],
+  };
+  const MAIN = ['mode', 'loan', 'rate', 'rent', 'costs', 'income', 'sale', 'bought'];
+  const EXTRA = ['price', 'buyCosts', 'sellPct', 'gear', 'dep', 'written', 'v27', 'cash', 'infl'];
+  // Boxes that make no difference to this home are left out.
+  const applies = (k, h, n) => (k === 'mode' ? h.role === 'home' : ['income', 'gear', 'dep', 'written'].includes(k) ? !n.living : ['v27', 'infl'].includes(k) ? !n.exempt : true);
+  const needed = (h, n) => MAIN.filter((k) => k !== 'mode' && !(k === 'bought' && n.exempt) && applies(k, h, n));
+  // Set text only when our wording changes, so a translated label isn't reset on every redraw.
+  const say = (el, text) => { if (el._said !== text) { el._said = text; el.textContent = text; } };
   const SHARED = ['income', 'cash', 'infl'];
   const edits = {};                       // home id -> what's been typed but not saved
-  let chosen = null;
+  let chosen = null, calc = null;
   const settings = () => all().find((r) => r.id === 'settings') || { id: 'settings', role: 'settings' };
   const numbers = (h) => {
     const e = edits[h.id] || {}, sh = edits.settings || {}, st = settings();
@@ -4078,7 +4133,7 @@ dash.draw('mine-homes', (el) => {
       dep: 0, sale: v ? v.v : price, sellPct: 2.5, income: 120000, cash: 4, infl: 2.5 };
     ex.v27 = +(e.sale ?? h.sale ?? ex.sale) || 0;
     const n = {}, guessed = new Set();
-    Object.keys(ex).forEach((k) => { const x = SHARED.includes(k) ? sh[k] ?? st[k] : e[k] ?? h[k]; const has = x != null && x !== ''; n[k] = has ? (k === 'bought' ? x : +x || 0) : ex[k]; if (!has) guessed.add(k); });
+    Object.keys(ex).forEach((k) => { const x = SHARED.includes(k) ? sh[k] ?? st[k] : e[k] ?? h[k]; const has = x != null && x !== ''; n[k] = has ? (k === 'bought' ? x : +x || 0) : ex[k]; if (!has && !(k === 'sale' && v)) guessed.add(k); });
     const mode = e.mode ?? h.mode ?? (h.role === 'home' ? 'live' : 'rent');
     return { ...n, boughtText: n.bought, bought: n.bought ? +mt.parseDay(n.bought) : null, living: mode === 'live', mode, gear: (e.gear ?? h.gear ?? 'yes') === 'yes', exempt: h.role === 'home', guessed };
   };
@@ -4098,22 +4153,49 @@ dash.draw('mine-homes', (el) => {
       el.append(tabs, banner, form, out);
       return u;
     },
-    update: (el, u) => { if (homes().length) refresh(u); },
+    update: (el, u) => { calc = u; if (homes().length) refresh(u); },
   });
 
+  // ---------- start here: how far along each home is ----------
+  const drawStart = () => {
+    const el = document.querySelector('[data-draw="mine-start"]'); if (!el) return;
+    const state = homes().map((h) => { const n = numbers(h), need = needed(h, n), left = need.filter((k) => n.guessed.has(k)); return { h, total: need.length, left }; });
+    const key = state.map((x) => `${x.h.id}|${x.h.address}|${x.total}|${x.left.join()}`).join('\n');
+    if (el._key === key) return;
+    el._key = key;
+    el.replaceChildren(...state.map(({ h, total, left }) => {
+      const d = mk('div'), t = mk('span'), b = mk('button', `mt-btn ${left.length ? 'mt-btn-primary' : ''}`, left.length ? 'Fill in' : 'See results'); b.type = 'button';
+      b.setAttribute('aria-label', `${left.length ? 'Fill in' : 'See results'}: ${h.address}`);
+      t.append(mk('b', null, h.address), mk('span', 'mt-small mt-block', left.length ? `${total - left.length} of ${total} main numbers filled in` : 'All main numbers filled in'));
+      b.addEventListener('click', () => {
+        if (!calc) return;
+        chosen = h.id; refresh(calc);
+        (left.length ? document.getElementById('mine-calc') : calc.out).scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+        if (left.length) calc.inputs[left[0]].focus({ preventScroll: true });
+      });
+      d.append(t, b); return d;
+    }));
+  };
+  dash.draw('mine-start', () => drawStart());
+
   const build = (u, h) => {
-    u.form.replaceChildren(); u.inputs = {};
-    const sel = (k, label, opts) => { const s = pick(opts, ''); s.dataset.k = k; u.inputs[k] = s; return field(label, s); };
-    FIELDS.forEach(([title, fs]) => {
-      const set = mk('fieldset', 'mt-mine-set'); set.appendChild(mk('legend', null, title));
-      const grid = mk('div', 'mt-mine-fields');
-      if (title === 'Each year') {
-        if (h.role === 'home') grid.appendChild(sel('mode', 'How it\u2019s used', [['live', 'You live in it'], ['rent', 'Rented out']]));
-        grid.appendChild(sel('gear', 'Rental losses cut tax on wages?', [['yes', 'Yes (owned before 12 May 2026)'], ['no', 'No']]));
-      }
-      fs.forEach(([k, label]) => { const i = inp(k === 'bought' ? 'date' : 'number'); if (k !== 'bought') i.min = 0; i.dataset.k = k; u.inputs[k] = i; grid.appendChild(field(label, i)); });
-      set.appendChild(grid); u.form.appendChild(set);
-    });
+    u.form.replaceChildren(); u.inputs = {}; u.parts = {};
+    const box = (k) => {
+      const i = k === 'mode' ? pick([['live', 'You live in it'], ['rent', 'Rented out']], '') : k === 'gear' ? pick([['yes', 'Yes'], ['no', 'No']], '') : inp(k === 'bought' ? 'date' : 'number');
+      if (i.type === 'number') i.min = 0;
+      i.dataset.k = k; u.inputs[k] = i;
+      const wrap = mk('div', 'mt-mine-f'), l = mk('label'), top = mk('span', 'mt-mine-top'), name = mk('span', 'mt-seg-label'), tag = mk('span', 'mt-mine-tag'), hint = mk('p');
+      hint.id = `mine-hint-${k}`; i.setAttribute('aria-describedby', hint.id);
+      top.append(name, tag); l.append(top, i); wrap.append(l, hint);
+      u.parts[k] = { wrap, name, tag, hint };
+      return wrap;
+    };
+    const set = (title, ks) => { const f = mk('fieldset', 'mt-mine-set'); if (title) f.appendChild(mk('legend', null, title)); const g = mk('div', 'mt-mine-fields'); g.append(...ks.map(box)); f.appendChild(g); return f; };
+    const late = h.role === 'home' ? ['bought'] : [];      // your own home's purchase date changes no sums
+    u.form.appendChild(set('Main numbers', MAIN.filter((k) => !late.includes(k))));
+    const more = mk('details', 'mt-mine-more'), sm = mk('summary'); sm.append(mk('b', null, 'Fine-tune (optional)'), mk('span', 'mt-small', 'Our estimates are fine to start with. Come back to these when you want a closer answer.'));
+    more.open = !!u.moreOpen; more.addEventListener('toggle', () => { u.moreOpen = more.open; });
+    more.append(sm, set(null, [...late, ...EXTRA])); u.form.appendChild(more);
     const bar = mk('div', 'mt-mine-save'), b = mk('button', 'mt-btn mt-btn-primary', 'Save these numbers'); b.type = 'button';
     u.msg = mk('span', 'mt-small'); u.msg.setAttribute('role', 'status');
     b.addEventListener('click', async () => {
@@ -4143,29 +4225,36 @@ dash.draw('mine-homes', (el) => {
     }
     u.tabs.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.home === chosen)));
     if (u.built !== h.id) build(u, h);
-    const n = numbers(h);
+    const n = numbers(h), need = needed(h, n);
     Object.entries(u.inputs).forEach(([k, i]) => {
-      const guess = n.guessed.has(k); i.classList.toggle('mt-guess', guess);
+      const guess = n.guessed.has(k), p = u.parts[k], [name, hint] = HELP[k].map((t) => (typeof t === 'function' ? t(n) : t));
+      say(p.name, name); say(p.hint, hint); p.wrap.hidden = !applies(k, h, n);
+      const select = k === 'mode' || k === 'gear', todo = guess && need.includes(k);
+      say(p.tag, select ? '' : !guess ? (k === 'sale' && (edits[h.id]?.sale ?? h.sale ?? '') === '' ? 'Your logged value' : 'Yours') : k === 'bought' ? 'To fill in' : todo ? 'To fill in' : 'Our estimate');
+      p.tag.classList.toggle('is-yours', !select && !guess); p.tag.classList.toggle('is-todo', todo);
+      // an empty box shows our estimate in grey, and the sums use it until you type your own
+      if (i.type === 'number') i.placeholder = (+n[k]).toLocaleString('en-AU');
       if (k === typing || i === document.activeElement) return;
-      i.value = k === 'bought' ? n.boughtText : k === 'gear' ? (n.gear ? 'yes' : 'no') : n[k];
+      i.value = k === 'gear' ? (n.gear ? 'yes' : 'no') : k === 'mode' ? n.mode : guess ? '' : k === 'bought' ? n.boughtText : n[k];
     });
-    u.inputs.rent.previousSibling.textContent = n.living ? 'Rent you\u2019d pay elsewhere a week ($)' : 'Rent a week ($)';
-    u.inputs.gear.parentElement.hidden = n.living; u.inputs.dep.parentElement.hidden = n.living;
-    const missing = ['loan', 'rate', 'rent', 'costs', 'income'].filter((k) => n.guessed.has(k)).length;
-    u.banner.textContent = missing ? 'Numbers in italics are our placeholders, not yours. Replace the loan, rate, rent, costs and income first: they change the answer most.' : 'These results use your own numbers.';
-    results(u.out, h, n);
+    const left = need.filter((k) => n.guessed.has(k)).length;
+    u.banner.textContent = left ? `${need.length - left} of ${need.length} main numbers filled in. Where a box is empty, we use the grey number as an estimate.` : 'All the main numbers are yours.';
+    drawStart();
+    results(u.out, h, n, left);
   };
 
   const block = (title, note) => { const s = mk('div', 'mt-mine-block'); s.appendChild(mk('h3', null, title)); if (note) s.appendChild(mk('p', 'mt-note', note)); return s; };
-  const results = (out, h, n) => {
+  const results = (out, h, n, left) => {
     const c = dash.colors, now = midnight();
     out.replaceChildren();
     if (!(n.price > 0 && n.sale > 0)) { out.appendChild(mk('p', 'mt-note', 'Enter the price paid and a sale price to see the results.')); return; }
 
+    if (left) out.appendChild(mk('p', 'mt-eg', `Example only for now: ${left === 1 ? 'one main number is' : `${left} main numbers are`} still our estimate, so don\u2019t rely on these results yet.`));
+
     // 1. the sale
     const s = saleTax(n, n.sale, now, n.v27), selling = n.sale * n.sellPct / 100;
     const later = saleTax(n, n.sale, NEW_RULES + DAY, n.v27);
-    const b1 = block(`If it sold for ${$$(n.sale)}`);
+    const b1 = block(`If it sold for ${$$(n.sale)}`, 'What you\u2019d walk away with, and whether you\u2019d come out ahead of what the home cost you.');
     const k1 = mk('div', 'mt-kpis mt-mine-kpis');
     k1.append(kpi('Left after the loan, costs and tax', $$(n.sale - selling - n.loan - s.tax), 'Before any mortgage exit fees'),
       kpi(s.gain >= 0 ? 'Gain after all costs' : 'Loss after all costs', $$(s.gain), 'Includes stamp duty and selling costs'),
@@ -4183,9 +4272,28 @@ dash.draw('mine-homes', (el) => {
     const b2 = block(n.living ? 'What living there costs each year' : y.taxable < 0 ? 'Negative gearing: what a year costs you' : 'What a year of renting it out earns you');
     const k2 = mk('div', 'mt-kpis mt-mine-kpis');
     if (n.living) k2.append(kpi('Interest and running costs', $$(y.interest + y.costs)), kpi('Rent you avoid paying', $$(y.rent)), kpi('Difference', $$(y.after), 'Negative means owning costs more'));
-    else k2.append(kpi(y.taxable < 0 ? 'Rental loss for tax' : 'Rental profit for tax', $$(Math.abs(y.taxable)), 'Rent for 50 weeks, minus interest, costs and write-offs'),
-      kpi(y.back >= 0 ? 'Tax it saves you' : 'Extra tax you pay', $$(Math.abs(y.back))), kpi(y.after < 0 ? 'Still out of your pocket' : 'Left in your pocket', $$(Math.abs(y.after)), `About ${$$(Math.abs(y.after) / 52)} a week`));
-    b2.appendChild(k2);
+    if (n.living) b2.appendChild(k2);
+    else {
+      const loss = -y.taxable, says = [];
+      says.push(y.before < 0 ? `The home costs ${$$(-y.before)} a year more than it earns.` : `The home earns ${$$(y.before)} a year more than it costs.`);
+      if (y.taxable >= 0) says.push(`There\u2019s no loss to claim, so you pay about ${$$(-y.back)} tax on the profit.`);
+      else {
+        says.push(n.dep ? `Add your building write-offs and the loss for tax is ${$$(loss)}.` : '');
+        says.push(n.gear ? `You take ${n.dep ? 'that' : 'the loss'} off your income, which saves you ${$$(y.back)} in tax.` : 'You can\u2019t take the loss off your wage, so you get no tax back that year.');
+        if (y.after < 0) says.push(`You pay ${n.gear ? 'the other' : 'all'} ${$$(-y.after)} yourself, about ${$$(-y.after / 52)} a week.`);
+      }
+      b2.appendChild(mk('p', 'mt-lead-in', says.filter(Boolean).join(' ')));
+      const t = mk('table', 'mt-table mt-mine-sum'), tb = mk('tbody');
+      const row = (name, why, v, total) => { const tr = mk('tr', total ? 'is-total' : ''), th = mk('th', null, name); th.scope = 'row'; if (why) th.appendChild(mk('span', 'mt-small mt-block', why)); tr.append(th, mk('td', null, v > 0 && !total ? `+${$$(v)}` : $$(v))); tb.appendChild(tr); };
+      row('Rent you collect', '50 weeks, allowing for gaps between tenants', y.rent);
+      row('Loan interest', 'Interest only. Repayments that shrink your loan aren\u2019t counted, so your bank account will show more going out', -y.interest);
+      row('Running costs', 'Rates, insurance, agent fees and repairs', -y.costs);
+      row(y.before < 0 ? 'Shortfall before tax' : 'Surplus before tax', '', y.before, true);
+      if (n.dep) row('Rental result for tax', `Also takes off ${$$(n.dep)} of building write-offs, which you claim without paying cash that year`, y.taxable, true);
+      row(y.back < 0 ? 'Extra tax you pay' : 'Tax you save', y.taxable < 0 && !n.gear ? 'None: rental losses are set not to count against your wage' : 'Based on your income and tax rate', y.back);
+      row(y.after < 0 ? 'What you really pay in a year' : 'What you keep in a year', `About ${$$(Math.abs(y.after) / 52)} a week`, y.after, true);
+      t.appendChild(tb); const w = mk('div', 'mt-table-wrap'); w.appendChild(t); b2.appendChild(w);
+    }
     if (!n.living && y.interest + y.costs > 0) {
       const total = y.interest + y.costs, rent = Math.min(y.rent, total), back = Math.max(0, Math.min(y.back, total - rent)), you = Math.max(0, total - rent - back);
       const parts = [['Rent pays', rent, c[0]], ['Tax saving pays', back, c[1]], ['You pay', you, c[2]]].filter((p) => p[1] > 0);
@@ -4197,7 +4305,7 @@ dash.draw('mine-homes', (el) => {
         b2.appendChild(mk('p', 'mt-eg', y.after < 0 ? `At a value of ${$$(n.sale)}, the home has to grow about ${need.toFixed(1)}% a year just to cover what you pay in, before any tax on the sale.` : 'The tax saving covers the whole shortfall, so holding it costs you nothing in cash.'));
       }
     }
-    if (n.exempt && !n.living) b2.appendChild(mk('p', 'mt-small', 'Whether a home you lived in on 12 May 2026 and rent out later keeps negative gearing isn\u2019t clearly settled in what we could find. Switch "Rental losses cut tax on wages?" to No to see it without.'));
+    if (n.exempt && !n.living) b2.appendChild(mk('p', 'mt-small', 'Whether a home you lived in on 12 May 2026 and rent out later keeps negative gearing isn\u2019t clearly settled in what we could find. Under "Fine-tune", set "Can rental losses cut the tax on your wage?" to No to see it without.'));
     out.appendChild(b2);
 
     // 3. sell now or wait
@@ -4225,6 +4333,7 @@ dash.draw('mine-homes', (el) => {
     const ul = mk('ul');
     ['Tax uses the 2026\u201327 resident rates plus the 2% Medicare levy, with one owner on the title. If two of you own it, split the loss and gain between you.',
       'The loan is treated as interest-only. Principal repayments aren\u2019t counted as a cost because they reduce what you owe.',
+      'We assume the whole loan was used for this home. You can\u2019t claim interest on money you redrew for something else.',
       'Buying costs start as an estimate: standard Victorian stamp duty plus $2,500.',
       'For sales after 1 July 2027, growth before that date gets the 50% discount. Growth after it is reduced by inflation and taxed at 30% or your own rate, whichever is higher. The way losses and gains offset each other is simplified.',
       'Rents, costs, rates and the loan are held steady, so results further out are rougher.'].forEach((t) => ul.appendChild(mk('li', null, t)));
