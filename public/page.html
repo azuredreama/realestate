@@ -1357,6 +1357,16 @@
           </ul>
         </details>
         <details class="mt-qa">
+          <summary><b>What if a home is fully paid off?</b><span>Then there's usually no loss to claim, and the rent becomes taxable profit.</span></summary>
+          <ul>
+            <li><strong>If it's a rental:</strong> with no interest to pay, the rent will probably be more than the costs. You pay tax on the difference, but you still keep most of it, so you're better off than with a loss.</li>
+            <li><strong>If you live in it:</strong> nothing changes for tax. You can't claim the costs of your own home, loan or no loan.</li>
+            <li><strong>When you sell:</strong> there's no loan to pay back, so you keep more of the price. The capital gain or loss is the same either way, because it doesn't count the loan.</li>
+            <li><strong>Borrowing against it again:</strong> what you spend the money on decides whether you can claim the interest, not which home secures the loan. Spent on an investment, it usually counts. Spent on a home to live in, a car or a holiday, it doesn't.</li>
+            <li><strong>Before you pay off a loan:</strong> if you might rent the home out later, putting the money in an offset account keeps more options open than paying the loan down. Ask your accountant first.</li>
+          </ul>
+        </details>
+        <details class="mt-qa">
           <summary><b>What's the best way to use negative gearing?</b><span>Treat it as softening a loss, not as a reason to buy.</span></summary>
           <ul>
             <li>You always lose more than you get back. At a 32% tax rate (including Medicare), a $10,000 rental loss saves $3,200 and still costs you $6,800. At 47% it saves $4,700.</li>
@@ -3952,7 +3962,9 @@ dash.draw('mine-homes', (el) => {
       return p * (1 - n.sellPct / 100) - n.loan - saleTax(n, p, at, v27).tax + yearOf(n).after * x;
     };
     const today = net(0);
-    return net(t) - (today > 0 ? today * (1 + n.cash / 100) ** t : today);
+    if (today <= 0) return net(t) - today;
+    const earns = today * n.cash / 100, keeps = earns - (tax(n.income + earns) - tax(n.income));   // bank interest is taxed
+    return net(t) - today * (1 + keeps / today) ** t;
   };
   const breakEven = (n, t, now) => {
     let lo = -30, hi = 60;
@@ -4097,11 +4109,12 @@ dash.draw('mine-homes', (el) => {
   // What each box means. Text can be a function of { living, exempt } when it depends on how the home is used.
   const HELP = {
     mode: ['How it\u2019s used', 'Choose "Rented out" to see what would change if you moved out and let it.'],
+    owing: ['Is there still a loan on it?', (c) => (c.paid ? 'No loan means no interest to pay. Leave this on Yes if you\u2019ve borrowed against the home for something else.' : 'Choose "No" if you\u2019ve paid the home off and owe nothing on it.')],
     loan: ['Loan still owing ($)', 'What you owe today, not what you first borrowed. It\u2019s the balance in your banking app. If you have an offset account, take off what\u2019s in it.'],
     rate: ['Loan interest rate (%)', 'The yearly rate on your loan, such as 6.2. It\u2019s in your banking app or on your loan statement.'],
     rent: [(c) => (c.living ? 'Rent you\u2019d pay elsewhere a week ($)' : 'Rent a week ($)'), (c) => (c.living ? 'What a similar home nearby would cost you to rent. It shows what living in your own home saves you.' : c.exempt ? 'What it could rent for each week. Look at similar homes listed for rent nearby.' : 'What your tenant pays each week, before the agent takes their fee. We count 50 weeks, to allow for gaps between tenants.')],
     costs: ['Yearly running costs ($)', (c) => `Add up a full year of council rates, water, insurance${c.living ? ' and repairs' : ', agent fees, repairs and land tax'}, plus owners corporation fees if you have them. Leave out loan repayments.`],
-    income: ['Your income before tax ($)', 'Your yearly salary before tax, plus any other income. Don\u2019t take off this home\u2019s rental loss, because we do that for you. It sets your tax rate. Used for both homes.'],
+    income: ['Your income before tax ($)', (c) => (c.living ? 'Your yearly salary before tax, plus any other income. Here it only sets the tax on bank interest you\u2019d earn if you sold. Used for both homes.' : 'Your yearly salary before tax, plus any other income. Don\u2019t take off this home\u2019s rental loss, because we do that for you. It sets your tax rate. Used for both homes.')],
     sale: ['Sale price to test ($)', 'What you think it would sell for today. An agent\u2019s appraisal is a good start. Try a few prices to see how the result changes.'],
     bought: ['Date you bought it', (c) => (c.exempt ? 'The date on your purchase contract. It adds the purchase to the "Value over time" chart.' : 'The date on your purchase contract. Owning it for over a year halves the taxed part of any profit if you sell before 1 July 2027.')],
     price: ['Price paid ($)', 'The price on your purchase contract, without stamp duty.'],
@@ -4114,11 +4127,11 @@ dash.draw('mine-homes', (el) => {
     cash: ['Savings interest rate (%)', 'What you\u2019d earn if you sold and put the money in the bank. Only used in "Sell now, or wait?". Used for both homes.'],
     infl: ['Inflation (% a year)', 'How fast prices in general rise. Only used for tax on sales after 1 July 2027. Used for both homes.'],
   };
-  const MAIN = ['mode', 'loan', 'rate', 'rent', 'costs', 'income', 'sale', 'bought'];
+  const MAIN = ['mode', 'owing', 'loan', 'rate', 'rent', 'costs', 'income', 'sale', 'bought'];
   const EXTRA = ['price', 'buyCosts', 'sellPct', 'gear', 'dep', 'written', 'v27', 'cash', 'infl'];
   // Boxes that make no difference to this home are left out.
-  const applies = (k, h, n) => (k === 'mode' ? h.role === 'home' : ['income', 'gear', 'dep', 'written'].includes(k) ? !n.living : ['v27', 'infl'].includes(k) ? !n.exempt : true);
-  const needed = (h, n) => MAIN.filter((k) => k !== 'mode' && !(k === 'bought' && n.exempt) && applies(k, h, n));
+  const applies = (k, h, n) => (k === 'mode' ? h.role === 'home' : ['loan', 'rate'].includes(k) ? !n.paid : ['gear', 'dep', 'written'].includes(k) ? !n.living : ['v27', 'infl'].includes(k) ? !n.exempt : true);
+  const needed = (h, n) => MAIN.filter((k) => !['mode', 'owing'].includes(k) && !(k === 'bought' && n.exempt) && !(k === 'income' && n.living) && applies(k, h, n));
   // Set text only when our wording changes, so a translated label isn't reset on every redraw.
   const say = (el, text) => { if (el._said !== text) { el._said = text; el.textContent = text; } };
   const SHARED = ['income', 'cash', 'infl'];
@@ -4135,7 +4148,7 @@ dash.draw('mine-homes', (el) => {
     const n = {}, guessed = new Set();
     Object.keys(ex).forEach((k) => { const x = SHARED.includes(k) ? sh[k] ?? st[k] : e[k] ?? h[k]; const has = x != null && x !== ''; n[k] = has ? (k === 'bought' ? x : +x || 0) : ex[k]; if (!has && !(k === 'sale' && v)) guessed.add(k); });
     const mode = e.mode ?? h.mode ?? (h.role === 'home' ? 'live' : 'rent');
-    return { ...n, boughtText: n.bought, bought: n.bought ? +mt.parseDay(n.bought) : null, living: mode === 'live', mode, gear: (e.gear ?? h.gear ?? 'yes') === 'yes', exempt: h.role === 'home', guessed };
+    return { ...n, boughtText: n.bought, bought: n.bought ? +mt.parseDay(n.bought) : null, living: mode === 'live', paid: !guessed.has('loan') && n.loan === 0, mode, gear: (e.gear ?? h.gear ?? 'yes') === 'yes', exempt: h.role === 'home', guessed };
   };
 
   dash.draw('mine-calc', {
@@ -4146,6 +4159,11 @@ dash.draw('mine-homes', (el) => {
       form.addEventListener('submit', (ev) => ev.preventDefault());
       form.addEventListener('input', (ev) => {
         const k = ev.target.dataset.k; if (!k) return;
+        if (k === 'owing') {                       // "No" is saved as a loan of 0, "Yes" brings back the saved loan
+          const was = homes().find((x) => x.id === chosen)?.loan;
+          (edits[chosen] = edits[chosen] || {}).loan = ev.target.value === 'no' ? 0 : +was > 0 ? was : '';
+          u.msg.textContent = ''; refresh(u, k); return;
+        }
         const at = SHARED.includes(k) ? 'settings' : chosen;
         (edits[at] = edits[at] || {})[k] = ev.target.value;
         u.msg.textContent = ''; refresh(u, k);
@@ -4181,7 +4199,7 @@ dash.draw('mine-homes', (el) => {
   const build = (u, h) => {
     u.form.replaceChildren(); u.inputs = {}; u.parts = {};
     const box = (k) => {
-      const i = k === 'mode' ? pick([['live', 'You live in it'], ['rent', 'Rented out']], '') : k === 'gear' ? pick([['yes', 'Yes'], ['no', 'No']], '') : inp(k === 'bought' ? 'date' : 'number');
+      const i = k === 'mode' ? pick([['live', 'You live in it'], ['rent', 'Rented out']], '') : k === 'gear' ? pick([['yes', 'Yes'], ['no', 'No']], '') : k === 'owing' ? pick([['yes', 'Yes'], ['no', 'No, it\u2019s paid off']], '') : inp(k === 'bought' ? 'date' : 'number');
       if (i.type === 'number') i.min = 0;
       i.dataset.k = k; u.inputs[k] = i;
       const wrap = mk('div', 'mt-mine-f'), l = mk('label'), top = mk('span', 'mt-mine-top'), name = mk('span', 'mt-seg-label'), tag = mk('span', 'mt-mine-tag'), hint = mk('p');
@@ -4228,14 +4246,14 @@ dash.draw('mine-homes', (el) => {
     const n = numbers(h), need = needed(h, n);
     Object.entries(u.inputs).forEach(([k, i]) => {
       const guess = n.guessed.has(k), p = u.parts[k], [name, hint] = HELP[k].map((t) => (typeof t === 'function' ? t(n) : t));
-      say(p.name, name); say(p.hint, hint); p.wrap.hidden = !applies(k, h, n);
-      const select = k === 'mode' || k === 'gear', todo = guess && need.includes(k);
+      say(p.name, name); say(p.hint, hint); p.wrap.hidden = !applies(k, h, n) && k !== typing;   // don't hide a box while it's being typed in
+      const select = ['mode', 'gear', 'owing'].includes(k), todo = guess && need.includes(k);
       say(p.tag, select ? '' : !guess ? (k === 'sale' && (edits[h.id]?.sale ?? h.sale ?? '') === '' ? 'Your logged value' : 'Yours') : k === 'bought' ? 'To fill in' : todo ? 'To fill in' : 'Our estimate');
       p.tag.classList.toggle('is-yours', !select && !guess); p.tag.classList.toggle('is-todo', todo);
       // an empty box shows our estimate in grey, and the sums use it until you type your own
       if (i.type === 'number') i.placeholder = (+n[k]).toLocaleString('en-AU');
       if (k === typing || i === document.activeElement) return;
-      i.value = k === 'gear' ? (n.gear ? 'yes' : 'no') : k === 'mode' ? n.mode : guess ? '' : k === 'bought' ? n.boughtText : n[k];
+      i.value = k === 'gear' ? (n.gear ? 'yes' : 'no') : k === 'mode' ? n.mode : k === 'owing' ? (n.paid ? 'no' : 'yes') : guess ? '' : k === 'bought' ? n.boughtText : n[k];
     });
     const left = need.filter((k) => n.guessed.has(k)).length;
     u.banner.textContent = left ? `${need.length - left} of ${need.length} main numbers filled in. Where a box is empty, we use the grey number as an estimate.` : 'All the main numbers are yours.';
@@ -4256,7 +4274,7 @@ dash.draw('mine-homes', (el) => {
     const later = saleTax(n, n.sale, NEW_RULES + DAY, n.v27);
     const b1 = block(`If it sold for ${$$(n.sale)}`, 'What you\u2019d walk away with, and whether you\u2019d come out ahead of what the home cost you.');
     const k1 = mk('div', 'mt-kpis mt-mine-kpis');
-    k1.append(kpi('Left after the loan, costs and tax', $$(n.sale - selling - n.loan - s.tax), 'Before any mortgage exit fees'),
+    k1.append(n.paid ? kpi('Left after costs and tax', $$(n.sale - selling - s.tax), 'No loan to pay back, so the rest is yours') : kpi('Left after the loan, costs and tax', $$(n.sale - selling - n.loan - s.tax), 'Before any mortgage exit fees'),
       kpi(s.gain >= 0 ? 'Gain after all costs' : 'Loss after all costs', $$(s.gain), 'Includes stamp duty and selling costs'),
       kpi('Tax if you sign before 1 July 2027', $$(s.tax), n.exempt ? 'Assumes your own home is fully exempt' : s.loss ? 'None: it\u2019s a loss' : ''),
       kpi('Tax if you sign after that', $$(later.tax), n.exempt ? '' : 'Uses the 1 July 2027 value above'));
@@ -4271,7 +4289,7 @@ dash.draw('mine-homes', (el) => {
     const y = yearOf(n);
     const b2 = block(n.living ? 'What living there costs each year' : y.taxable < 0 ? 'Negative gearing: what a year costs you' : 'What a year of renting it out earns you');
     const k2 = mk('div', 'mt-kpis mt-mine-kpis');
-    if (n.living) k2.append(kpi('Interest and running costs', $$(y.interest + y.costs)), kpi('Rent you avoid paying', $$(y.rent)), kpi('Difference', $$(y.after), 'Negative means owning costs more'));
+    if (n.living) k2.append(kpi(n.paid ? 'Running costs' : 'Interest and running costs', $$(y.interest + y.costs)), kpi('Rent you avoid paying', $$(y.rent)), kpi('Difference', $$(y.after), 'Negative means owning costs more'));
     if (n.living) b2.appendChild(k2);
     else {
       const loss = -y.taxable, says = [];
@@ -4286,7 +4304,7 @@ dash.draw('mine-homes', (el) => {
       const t = mk('table', 'mt-table mt-mine-sum'), tb = mk('tbody');
       const row = (name, why, v, total) => { const tr = mk('tr', total ? 'is-total' : ''), th = mk('th', null, name); th.scope = 'row'; if (why) th.appendChild(mk('span', 'mt-small mt-block', why)); tr.append(th, mk('td', null, v > 0 && !total ? `+${$$(v)}` : $$(v))); tb.appendChild(tr); };
       row('Rent you collect', '50 weeks, allowing for gaps between tenants', y.rent);
-      row('Loan interest', 'Interest only. Repayments that shrink your loan aren\u2019t counted, so your bank account will show more going out', -y.interest);
+      if (!n.paid) row('Loan interest', 'Interest only. Repayments that shrink your loan aren\u2019t counted, so your bank account will show more going out', -y.interest);
       row('Running costs', 'Rates, insurance, agent fees and repairs', -y.costs);
       row(y.before < 0 ? 'Shortfall before tax' : 'Surplus before tax', '', y.before, true);
       if (n.dep) row('Rental result for tax', `Also takes off ${$$(n.dep)} of building write-offs, which you claim without paying cash that year`, y.taxable, true);
@@ -4299,13 +4317,17 @@ dash.draw('mine-homes', (el) => {
       const parts = [['Rent pays', rent, c[0]], ['Tax saving pays', back, c[1]], ['You pay', you, c[2]]].filter((p) => p[1] > 0);
       const bar = mk('div', 'mt-mine-bar'); bar.setAttribute('role', 'img'); bar.setAttribute('aria-label', parts.map((p) => `${p[0]} ${$$(p[1])}`).join(', '));
       parts.forEach((p) => { const i = mk('span'); i.style.flexGrow = p[1]; i.style.background = p[2]; i.title = `${p[0]} ${$$(p[1])}`; bar.appendChild(i); });
-      b2.append(mk('p', 'mt-small', `Who covers the ${$$(total)} of yearly interest and costs:`), bar, legend(parts.map((p) => ({ name: `${p[0]} ${$$(p[1])}`, color: p[2] }))));
+      if (parts.length > 1) b2.append(mk('p', 'mt-small', `Who covers the ${$$(total)} of yearly ${n.paid ? '' : 'interest and '}costs:`), bar, legend(parts.map((p) => ({ name: `${p[0]} ${$$(p[1])}`, color: p[2] }))));
       if (y.taxable < 0) {
         const need = -y.after / n.sale * 100;
         b2.appendChild(mk('p', 'mt-eg', y.after < 0 ? `At a value of ${$$(n.sale)}, the home has to grow about ${need.toFixed(1)}% a year just to cover what you pay in, before any tax on the sale.` : 'The tax saving covers the whole shortfall, so holding it costs you nothing in cash.'));
       }
     }
     if (n.exempt && !n.living) b2.appendChild(mk('p', 'mt-small', 'Whether a home you lived in on 12 May 2026 and rent out later keeps negative gearing isn\u2019t clearly settled in what we could find. Under "Fine-tune", set "Can rental losses cut the tax on your wage?" to No to see it without.'));
+    if (n.paid) {
+      const worth = n.sale * (1 - n.sellPct / 100) - s.tax, e = worth * n.cash / 100, k = e - (tax(n.income + e) - tax(n.income));
+      b2.appendChild(mk('p', 'mt-eg', `${n.living ? 'With no loan, living here costs you only the bills. There\u2019s no tax deduction, because it\u2019s your home and not a rental.' : y.taxable < 0 ? 'With no loan, a rental loss is unusual: it means the bills and write-offs alone are more than the rent.' : 'With no loan there\u2019s no interest to claim, so negative gearing does nothing here. That\u2019s a good thing: the home is making money instead of losing it.'} The real cost is the money tied up in it. If you sold and banked the ${$$(worth)}, you\u2019d earn about ${$$(k)} a year after tax, against the ${$$(y.after)} a year ${n.living ? 'you save by not renting' : 'it gives you now'}, plus any growth in value.`));
+    }
     out.appendChild(b2);
 
     // 3. sell now or wait
@@ -4321,7 +4343,7 @@ dash.draw('mine-homes', (el) => {
 
     // 4. the next investor
     const lend = (p, gear) => yearOf({ ...n, living: false, gear, loan: p * .8, dep: 0, income: 120000 }).after;
-    const b4 = block('What the next investor would face', 'Yearly cost to an investor who earns $120,000 and borrows 80% of your price, using the rent, costs and interest rate above.');
+    const b4 = block('What the next investor would face', 'Yearly cost to an investor who earns $120,000 and borrows 80% of your price, using your rent and costs, and a ' + n.rate + '% interest rate.');
     const s4 = [{ name: 'With rental losses cutting their tax (old rule)', color: c[0], pts: xs.map((x) => ({ x, y: lend(x, true) })) }, { name: 'Without it (an existing home from July 2027)', color: c[1], pts: xs.map((x) => ({ x, y: lend(x, false) })) }];
     const diff = lend(n.sale, true) - lend(n.sale, false);
     const p4 = mk('div', 'mt-chart');
